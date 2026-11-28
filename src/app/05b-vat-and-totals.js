@@ -27,10 +27,18 @@ const CALC_VERSION = 2;
 
 // Round to 2 decimals the way a person would (1.005 → 1.01). Going through the
 // exponent string avoids binary float artefacts such as 1.005 * 100 = 100.4999…
+//
+// Numbers JavaScript writes in exponent form need care: "1.4e-14" + "e2" is
+// not a number, and that turned float noise such as 100.00000000000001 − 100
+// into NaN. Anything under a millionth is noise, not money, so it is 0; huge
+// values (1e21 and up) are past paisa precision anyway and pass through.
 const round2 = (x) => {
-  const n = Number(x) || 0;
-  const sign = n < 0 ? -1 : 1;
-  return sign * Number(Math.round(Number(Math.abs(n) + "e2")) + "e-2");
+  const n = Number(x);
+  if (!isFinite(n)) return 0;
+  const a = Math.abs(n);
+  if (a < 1e-6) return 0;
+  if (String(a).includes("e")) return n;
+  return (n < 0 ? -1 : 1) * Number(Math.round(Number(a + "e2")) + "e-2");
 };
 
 // Money for display: rounded half-up here, explicitly, rather than trusting
@@ -78,8 +86,17 @@ const productTaxFor = (biz, product) => {
 // which is what keeps a saved document fixed when a category changes later.
 const priceLine = (li) => {
   const entered = Number(li.enteredPrice) || 0;
-  const rate = validTaxRate(li.taxRate) ?? 0;
-  const qty = Number(li.qty) || 0;
+  // A damaged rate (hand-edited data) must not quietly become 0% VAT: take the
+  // line's category rate as it is now, and mark the line so it can be seen.
+  let rate = validTaxRate(li.taxRate);
+  if (rate === null) {
+    const biz = typeof activeBiz === "function" ? activeBiz() : null;
+    rate = biz ? categoryTaxFor(biz, li.catPath || []).rate : 0;
+    li.taxRateRepaired = true;
+  }
+  // Quantities below zero would give negative VAT; there are no credit lines.
+  const qty = Math.max(0, Number(li.qty) || 0);
+  li.qty = qty;
   li.taxRate = rate;
   li.includesVat = !!li.includesVat;
   li.unitRate = li.includesVat && rate > 0 ? entered / (1 + rate / 100) : entered;
@@ -112,7 +129,7 @@ const makeLine = ({ product, description, unit, qty, enteredPrice, catPath, disc
     partNumber: product && product.partNumber ? product.partNumber : "",
     description: description != null ? description : (product ? product.description : ""),
     unit: unit || (product ? product.unit : "pcs") || "pcs",
-    qty: Number(qty) || 0,
+    qty: Math.max(0, Number(qty) || 0),
     catPath: path,
     categoryName: path.join(" › "),
     enteredPrice: enteredPrice != null ? Number(enteredPrice) || 0 : Number(product && product.rate) || 0,
@@ -182,8 +199,12 @@ const computeDocTotals = (doc) => {
     .map(([rate, taxable]) => ({ rate, taxable: round2(taxable), tax: round2(taxable * rate / 100) }));
 
   // Every figure that is shown is rounded once, and the grand total is built
-  // from those shown figures — so the summary always adds up on paper.
-  t.subtotal = round2(exactSubtotal);
+  // from those shown figures — so the summary always adds up on paper. With
+  // several rates the subtotal is the sum of the rounded "Taxable @ rate" rows
+  // printed under it (otherwise they could differ from it by a paisa); with one
+  // rate that is simply the rounded exact sum.
+  t.subtotal = round2(t.taxGroups.reduce((s, g) => s + g.taxable, 0));
+  t.exactSubtotal = exactSubtotal;
   t.taxable = round2(t.taxGroups.filter(g => g.rate > 0).reduce((s, g) => s + g.taxable, 0));
   t.tax = round2(t.taxGroups.reduce((s, g) => s + g.tax, 0));
   t.taxRate = t.taxGroups.length === 1 ? t.taxGroups[0].rate : 0;

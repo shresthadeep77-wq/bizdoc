@@ -123,6 +123,9 @@ const renderPreview = (d, biz, cust) => {
   // columns they were issued with.
   const v2 = isCalcV2(d);
   if (v2) computeDocTotals(d);
+  // "Show discounted rate column" (Charges step). Off: one UNIT RATE column
+  // holding the rate actually charged, so quantity × rate = amount on paper.
+  const showDisc = v2 && d.showDiscountedRate !== false;
   const buildItemsTable = () => {
     const items = el("div", { class: "pv-items" });
     const table = el("table");
@@ -131,7 +134,9 @@ const renderPreview = (d, biz, cust) => {
     const cols = hidePrices
       ? ["S.N.", "DESCRIPTION", "QTY", "UNIT"]
       : v2
-        ? ["S.N.", "DESCRIPTION", "QTY", "UNIT", "UNIT RATE", "DISCOUNTED RATE", "TOTAL AMOUNT"]
+        ? (showDisc
+          ? ["S.N.", "DESCRIPTION", "QTY", "UNIT", "UNIT RATE", "DISCOUNTED RATE", "TOTAL AMOUNT"]
+          : ["S.N.", "DESCRIPTION", "QTY", "UNIT", "UNIT RATE", "TOTAL AMOUNT"])
         : ["S.N.", "DESCRIPTION", "QTY", "UNIT", "UNIT PRICE", "TAX", "TOTAL AMOUNT"];
     cols.forEach((h, i) => trH.appendChild(el("th", { class: i >= 2 && h !== "UNIT" ? "num" : "" }, h)));
     thead.appendChild(trH);
@@ -155,8 +160,12 @@ const renderPreview = (d, biz, cust) => {
     r.appendChild(el("td", {}, li.unit));
     if (!hidePrices && v2) {
       // Shown to the paisa; the line total uses the unrounded rates.
-      r.appendChild(el("td", { class: "num" }, money(li.unitRate)));
-      r.appendChild(el("td", { class: "num" }, money(li.discountedRate)));
+      if (showDisc) {
+        r.appendChild(el("td", { class: "num" }, money(li.unitRate)));
+        r.appendChild(el("td", { class: "num" }, money(li.discountedRate)));
+      } else {
+        r.appendChild(el("td", { class: "num" }, money(li.discountedRate)));
+      }
       r.appendChild(el("td", { class: "num" }, money(li.lineTotal)));
     } else if (!hidePrices) {
       r.appendChild(el("td", { class: "num" }, fmt(li.rate)));
@@ -175,6 +184,15 @@ const renderPreview = (d, biz, cust) => {
 
   const buildDisplayRow = (entry, serial) => buildItemRow(entry.li, serial);
 
+  // Extra charges print only when filled in — a column of "-" rows for
+  // freight, insurance and the rest was noise on most documents.
+  const printCharges = (trAdd) => {
+    const t = d.totals || {};
+    [["delivery", "Delivery"], ["freight", "Freight"], ["insurance", "Insurance"], ["legal", "Legal/Consular"],
+      ["inspection", "Inspection/Cert."], ["other1", t.other1Label || "Other"], ["other2", t.other2Label || "Other"]]
+      .forEach(([k, label]) => { if (Number(t[k]) > 0) trAdd(label, fmt(t[k])); });
+  };
+
   const buildTotalsBlock = () => {
     const t = d.totals;
     const wrap = el("div", { class: "pv-totals-wide" });
@@ -185,17 +203,17 @@ const renderPreview = (d, biz, cust) => {
       note.appendChild(el("div", {}, `Total items: ${d.lineItems.length}`));
       note.appendChild(el("div", {}, "Unit rates exclude VAT."));
       if (s.note) note.appendChild(el("div", {}, s.note));
+      // Each line is printed rounded to the paisa but the subtotal is worked
+      // from the exact values, so the printed lines can be a paisa off it.
+      const printedLines = round2(d.lineItems.reduce((sum, li) => sum + round2(li.lineTotal), 0));
+      if (printedLines !== t.subtotal) {
+        note.appendChild(el("div", {}, `Line amounts are rounded to the paisa; the subtotal is worked from exact values (${fmt(Math.abs(t.subtotal - printedLines))} difference).`));
+      }
       wrap.appendChild(note);
       const tbl = el("table");
       const trAdd = (l, v, cls) => { const r = el("tr", cls ? { class: cls } : {}); r.appendChild(el("td", {}, l)); r.appendChild(el("td", {}, v)); tbl.appendChild(r); };
       s.rows.forEach(r => trAdd(r.label, fmt(r.value), r.sub ? "sub" : ""));
-      if (Number(t.delivery) > 0) trAdd("Delivery", fmt(t.delivery));
-      if (!isQuote) {
-        trAdd("Freight", t.freight > 0 ? fmt(t.freight) : "-");
-        trAdd("Insurance", t.insurance > 0 ? fmt(t.insurance) : "-");
-        trAdd("Legal/Consular", t.legal > 0 ? fmt(t.legal) : "-");
-        trAdd("Inspection/Cert.", t.inspection > 0 ? fmt(t.inspection) : "-");
-      }
+      printCharges(trAdd);
       const grand = el("tr", { class: "grand" });
       grand.appendChild(el("td", {}, s.grandLabel));
       grand.appendChild(el("td", {}, `${d.currency} ${fmt(t.total)}`));
@@ -214,13 +232,7 @@ const renderPreview = (d, biz, cust) => {
     trAdd("Taxable", fmt(t.taxable));
     trAdd("Tax rate", (Number(t.taxRate) || 0).toFixed(3) + "%");
     trAdd("Tax", t.tax > 0 ? fmt(t.tax) : "-");
-    if (Number(t.delivery) > 0) trAdd("Delivery", fmt(t.delivery));
-    if (!isQuote) {
-      trAdd("Freight", t.freight > 0 ? fmt(t.freight) : "-");
-      trAdd("Insurance", t.insurance > 0 ? fmt(t.insurance) : "-");
-      trAdd("Legal/Consular", t.legal > 0 ? fmt(t.legal) : "-");
-      trAdd("Inspection/Cert.", t.inspection > 0 ? fmt(t.inspection) : "-");
-    }
+    printCharges(trAdd);
     const grand = el("tr", { class: "grand" });
     grand.appendChild(el("td", {}, "TOTAL"));
     grand.appendChild(el("td", {}, `${d.currency} ${fmt(t.total)}`));
