@@ -59,7 +59,7 @@ const absolute = (slug) => origin + base + slug;
 // The blog: src/site/blog/posts.json lists the posts (newest first after
 // sorting), and each post's text is src/site/blog/<slug>.html. Adding a post is
 // one entry plus one file; the index, the post pages, the home page's "From the
-// blog", the sitemap, llms.txt and the RSS feed all follow from the list.
+// blog", the sitemap and llms.txt all follow from the list.
 const posts = JSON.parse(fs.readFileSync(path.join(SITE, "blog", "posts.json"), "utf8"))
   .slice().sort((a, b) => (b.date || "").localeCompare(a.date || ""));
 const postBody = (post) => fs.readFileSync(path.join(SITE, "blog", post.slug + ".html"), "utf8");
@@ -359,9 +359,6 @@ browser is set to "Do Not Track", nothing is sent.</p>
   } catch (e) {}
 })();
 </script>` : "";
-  // Every blog page advertises the RSS feed to feed readers.
-  const feedLink = page.slug.indexOf("blog/") === 0
-    ? `<link rel="alternate" type="application/rss+xml" title="PI &amp; PO Maker blog" href="${absolute("blog/feed.xml")}">` : "";
 
   const fields = {
     title: escapeAttr(page.title),
@@ -376,7 +373,7 @@ browser is set to "Do Not Track", nothing is sent.</p>
       : '<meta name="robots" content="index, follow, max-image-preview:large">',
     // The landing page's extra styles ride along only on the landing page.
     css: siteCSS() + (page.home ? "\n" + readSite("home.css").trimEnd() : ""),
-    headExtra: headExtra + feedLink,
+    headExtra,
     bodyClass: page.home ? "home" : page.slug.indexOf("blog/") === 0 ? "guide blog" : "guide",
     schema: page.schema || (page.home ? homeSchema() : pageSchema(page)),
     nav: renderNav(page.slug, root),
@@ -431,7 +428,7 @@ const blogPage = () => pages.find((p) => p.slug === "blog/");
 const blogIndex = () => {
   const page = blogPage();
   return buildPage(Object.assign({}, page, {
-    bodyHtml: posts.length ? postCards(posts, "../", 2) + `\n<p class="post-feed-note">Follow new posts with the <a href="feed.xml">RSS feed</a>.</p>` : "<p>No posts yet.</p>",
+    bodyHtml: posts.length ? postCards(posts, "../", 2) : "<p>No posts yet.</p>",
     schema: JSON.stringify({
       "@context": "https://schema.org",
       "@graph": [{
@@ -513,28 +510,6 @@ ${others.length ? `<section class="post-more" aria-labelledby="more-posts"><h2 i
     }, null, 2),
   });
 };
-
-// RSS 2.0, with absolute links so it works in any reader.
-const xmlEscape = (str) => String(str).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-const rfc822 = (iso) => new Date(iso + "T00:00:00Z").toUTCString();
-const blogFeed = () => `<?xml version="1.0" encoding="UTF-8"?>
-<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
-<channel>
-  <title>PI &amp; PO Maker blog</title>
-  <link>${absolute("blog/")}</link>
-  <atom:link href="${absolute("blog/feed.xml")}" rel="self" type="application/rss+xml"/>
-  <description>${xmlEscape(blogPage().description)}</description>
-  <language>en</language>
-${posts.map((post) => `  <item>
-    <title>${xmlEscape(post.title)}</title>
-    <link>${absolute(`blog/${post.slug}/`)}</link>
-    <guid isPermaLink="true">${absolute(`blog/${post.slug}/`)}</guid>
-    <pubDate>${rfc822(post.date)}</pubDate>
-    <description>${xmlEscape(post.description)}</description>
-  </item>`).join("\n")}
-</channel>
-</rss>
-`;
 
 /* -- sitemap, robots, llms.txt -------------------------------------------- */
 
@@ -647,7 +622,6 @@ const outputs = () => {
   contentPages().filter((p) => p.slug !== "blog/").forEach((p) => { files[p.file] = buildPage(p); });
   files["blog/index.html"] = blogIndex();
   posts.forEach((post) => { files[`blog/${post.slug}/index.html`] = blogPost(post); });
-  files["blog/feed.xml"] = blogFeed();
   return files;
 };
 
