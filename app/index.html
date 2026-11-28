@@ -903,6 +903,11 @@ svg.ico3d { display: block; flex: none; }
 .vat-compare-note { font-size: 12px; color: var(--muted); margin-bottom: 6px; line-height: 1.45; }
 .vat-compare-note.warn { color: #b45309; font-weight: 600; }
 @media (max-width: 420px) { .vat-compare { grid-template-columns: 1fr; } }
+
+/* Charges step: VAT rate editor. */
+.vat-edit { border-bottom: 1px solid var(--divider); padding-bottom: 8px; margin-bottom: 8px; }
+.vat-edit-title { font-size: 11px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--primary); margin-bottom: 2px; }
+.vat-edit-hint { font-size: 11px; color: var(--muted); margin-top: 4px; line-height: 1.4; }
 </style>
 </head>
 <body>
@@ -4305,10 +4310,18 @@ const CALC_VERSION = 2;
 
 // Round to 2 decimals the way a person would (1.005 → 1.01). Going through the
 // exponent string avoids binary float artefacts such as 1.005 * 100 = 100.4999…
+//
+// Numbers JavaScript writes in exponent form need care: "1.4e-14" + "e2" is
+// not a number, and that turned float noise such as 100.00000000000001 − 100
+// into NaN. Anything under a millionth is noise, not money, so it is 0; huge
+// values (1e21 and up) are past paisa precision anyway and pass through.
 const round2 = (x) => {
-  const n = Number(x) || 0;
-  const sign = n < 0 ? -1 : 1;
-  return sign * Number(Math.round(Number(Math.abs(n) + "e2")) + "e-2");
+  const n = Number(x);
+  if (!isFinite(n)) return 0;
+  const a = Math.abs(n);
+  if (a < 1e-6) return 0;
+  if (String(a).includes("e")) return n;
+  return (n < 0 ? -1 : 1) * Number(Math.round(Number(a + "e2")) + "e-2");
 };
 
 // Money for display: rounded half-up here, explicitly, rather than trusting
@@ -4356,8 +4369,17 @@ const productTaxFor = (biz, product) => {
 // which is what keeps a saved document fixed when a category changes later.
 const priceLine = (li) => {
   const entered = Number(li.enteredPrice) || 0;
-  const rate = validTaxRate(li.taxRate) ?? 0;
-  const qty = Number(li.qty) || 0;
+  // A damaged rate (hand-edited data) must not quietly become 0% VAT: take the
+  // line's category rate as it is now, and mark the line so it can be seen.
+  let rate = validTaxRate(li.taxRate);
+  if (rate === null) {
+    const biz = typeof activeBiz === "function" ? activeBiz() : null;
+    rate = biz ? categoryTaxFor(biz, li.catPath || []).rate : 0;
+    li.taxRateRepaired = true;
+  }
+  // Quantities below zero would give negative VAT; there are no credit lines.
+  const qty = Math.max(0, Number(li.qty) || 0);
+  li.qty = qty;
   li.taxRate = rate;
   li.includesVat = !!li.includesVat;
   li.unitRate = li.includesVat && rate > 0 ? entered / (1 + rate / 100) : entered;
@@ -4390,7 +4412,7 @@ const makeLine = ({ product, description, unit, qty, enteredPrice, catPath, disc
     partNumber: product && product.partNumber ? product.partNumber : "",
     description: description != null ? description : (product ? product.description : ""),
     unit: unit || (product ? product.unit : "pcs") || "pcs",
-    qty: Number(qty) || 0,
+    qty: Math.max(0, Number(qty) || 0),
     catPath: path,
     categoryName: path.join(" › "),
     enteredPrice: enteredPrice != null ? Number(enteredPrice) || 0 : Number(product && product.rate) || 0,
@@ -4460,8 +4482,12 @@ const computeDocTotals = (doc) => {
     .map(([rate, taxable]) => ({ rate, taxable: round2(taxable), tax: round2(taxable * rate / 100) }));
 
   // Every figure that is shown is rounded once, and the grand total is built
-  // from those shown figures — so the summary always adds up on paper.
-  t.subtotal = round2(exactSubtotal);
+  // from those shown figures — so the summary always adds up on paper. With
+  // several rates the subtotal is the sum of the rounded "Taxable @ rate" rows
+  // printed under it (otherwise they could differ from it by a paisa); with one
+  // rate that is simply the rounded exact sum.
+  t.subtotal = round2(t.taxGroups.reduce((s, g) => s + g.taxable, 0));
+  t.exactSubtotal = exactSubtotal;
   t.taxable = round2(t.taxGroups.filter(g => g.rate > 0).reduce((s, g) => s + g.taxable, 0));
   t.tax = round2(t.taxGroups.reduce((s, g) => s + g.tax, 0));
   t.taxRate = t.taxGroups.length === 1 ? t.taxGroups[0].rate : 0;
@@ -5375,11 +5401,23 @@ const attachPreviewScaler = (wrapEl, scalerEl, pageEl) => {
 };
 
 // ==================== CUSTOMER REPORT ====================
+// What this customer was actually billed. A quotation, the proforma it became
+// and the final tax invoice are one sale, and a purchase order is a purchase —
+// adding them all together counted a sale up to three times. So the headline
+// figures use tax invoices; a customer who has none yet is shown on their
+// proformas instead, and the report says which. Every type is also listed on
+// its own, so nothing is hidden.
 const customerStats = (c) => {
   const docs = bizDocs().filter(d => d.customerId === c.id);
-  const sales = docs.filter(d => d.status !== "Cancelled");
+  const live = docs.filter(d => d.status !== "Cancelled");
+  const basisType = live.some(d => d.type === "INV") ? "INV" : live.some(d => d.type === "PI") ? "PI" : null;
+  const sales = basisType ? live.filter(d => d.type === basisType) : [];
   const total = sales.reduce((s, d) => s + (d.totals?.total || 0), 0);
   const discount = sales.reduce((s, d) => s + (d.totals?.discountGiven || 0), 0);
+  const byType = ["INV", "PI", "QT", "PO", "DN"].map(t => {
+    const list = live.filter(d => d.type === t);
+    return { type: t, n: list.length, value: list.reduce((s, d) => s + (d.totals?.total || 0), 0) };
+  }).filter(r => r.n);
   const dates = docs.map(d => d.date).filter(Boolean).sort();
   const byStatus = {};
   docs.forEach(d => { byStatus[d.status || "Draft"] = (byStatus[d.status || "Draft"] || 0) + 1; });
@@ -5387,10 +5425,12 @@ const customerStats = (c) => {
   const mix = {};
   sales.forEach(d => (d.lineItems || []).forEach(li => {
     const key = (li.catPath && li.catPath.length) ? li.catPath[0] : (li.description || "Other");
-    mix[key] = (mix[key] || 0) + (li.qty || 0) * (li.rate || 0);
+    // VAT-exclusive line value on category-VAT documents; older ones only
+    // stored the rate they printed.
+    mix[key] = (mix[key] || 0) + (isCalcV2(d) ? (li.lineTotal || 0) : (li.qty || 0) * (li.rate || 0));
   }));
   const mixArr = Object.entries(mix).sort((a, b) => b[1] - a[1]);
-  return { docs, sales, total, discount, dates, byStatus, mixArr,
+  return { docs, sales, total, discount, dates, byStatus, mixArr, byType, basisType,
     avg: sales.length ? total / sales.length : 0 };
 };
 
@@ -5434,11 +5474,31 @@ const openCustomerReport = (c) => {
     b.appendChild(el("div", { class: "rpt-stat-l" }, label));
     grid.appendChild(b);
   };
+  const basisName = st.basisType === "INV" ? "tax invoice" : st.basisType === "PI" ? "proforma" : "";
   stat("Documents", String(st.docs.length));
-  stat("Total value", `${cur} ${fmt(st.total)}`);
-  stat("Average", `${cur} ${fmt(st.avg)}`);
+  stat(st.basisType === "INV" ? "Invoiced" : st.basisType === "PI" ? "Proforma value" : "Invoiced", `${cur} ${fmt(st.total)}`);
+  stat(basisName ? `Average ${basisName}` : "Average", `${cur} ${fmt(st.avg)}`);
   stat("Discount given", `${cur} ${fmt(st.discount)}`);
   sum.appendChild(grid);
+  sum.appendChild(el("div", { class: "rpt-note" }, st.basisType === "INV"
+    ? "Invoiced, average and discount are from tax invoices only, so a quotation and the invoice it became are not counted twice. Cancelled documents are left out."
+    : st.basisType === "PI"
+      ? "No tax invoices yet — these figures are from proforma invoices. Cancelled documents are left out."
+      : "No invoices yet."));
+  if (st.byType.length) {
+    const bt = el("table", { class: "rpt-tbl", style: { marginTop: "8px" } });
+    const h = el("tr");
+    h.appendChild(el("th", {}, "Type")); h.appendChild(el("th", { style: { textAlign: "right" } }, "Count")); h.appendChild(el("th", { style: { textAlign: "right" } }, "Value"));
+    bt.appendChild(h);
+    st.byType.forEach(r => {
+      const tr = el("tr");
+      tr.appendChild(el("td", {}, DOC_TYPES[r.type].label + (r.type === "PO" ? " (bought from them)" : "")));
+      tr.appendChild(el("td", { style: { textAlign: "right" } }, String(r.n)));
+      tr.appendChild(el("td", { style: { textAlign: "right" } }, r.type === "DN" ? "—" : fmt(r.value)));
+      bt.appendChild(tr);
+    });
+    sum.appendChild(bt);
+  }
   if (st.dates.length) {
     sum.appendChild(el("div", { class: "rpt-note" },
       `First: ${st.dates[0]} • Latest: ${st.dates[st.dates.length - 1]}`));
@@ -6158,13 +6218,17 @@ const exportDocumentsCSV = () => {
       tax: (d.totals?.tax ?? 0).toFixed(2),
       total: (d.totals?.total ?? 0).toFixed(2),
       discountGiven: (d.totals?.discountGiven ?? 0).toFixed(2),
-      lineCount: (d.lineItems || []).length
+      lineCount: (d.lineItems || []).length,
+      // Category-VAT documents can mix rates; list taxable and VAT per rate,
+      // e.g. "13%: 1560.51 | 0%: 1718.50".
+      taxableByRate: (d.totals?.taxGroups || []).map(g => `${g.rate}%: ${g.taxable.toFixed(2)}`).join(" | "),
+      vatByRate: (d.totals?.taxGroups || []).map(g => `${g.rate}%: ${g.tax.toFixed(2)}`).join(" | ")
     };
   });
   if (!rows.length) { toast("No documents to export", "err"); return; }
   const code = (activeBiz()?.shortCode || autoShortCode(activeBiz()?.name)).replace(/\s+/g, "");
   downloadTextFile(toCSV(rows, ["type", "number", "date", "status", "party", "currency",
-    "subtotal", "tax", "total", "discountGiven", "lineCount"]), `documents_${code}_${today()}.csv`);
+    "subtotal", "tax", "total", "discountGiven", "lineCount", "taxableByRate", "vatByRate"]), `documents_${code}_${today()}.csv`);
   toast(`Exported ${rows.length} documents`);
 };
 
@@ -8187,6 +8251,7 @@ const startNewDoc = (type) => {
     // saved before it keep the calculation they were issued with.
     calcVersion: CALC_VERSION,
     separateVat: true,
+    showDiscountedRate: true,
     lineItems: [],
     totals: { subtotal: 0, taxable: 0, taxRate: biz.taxRate || 0, tax: 0, delivery: 0, freight: 0, insurance: 0, legal: 0, inspection: 0, other1: 0, other1Label: "", other2: 0, other2Label: "", total: 0 },
     terms: defaultTermsFor(biz),
@@ -8275,11 +8340,24 @@ const convertDoc = (src, targetType) => {
   // source was saved before that existed. The source itself is not touched.
   const wasOld = !isCalcV2(copy);
   toCategoryVat(copy, biz);
+  // Already on category VAT: the new document still takes each category's VAT
+  // as it is today (a quotation may be months old). Price, quantity and
+  // discount carry across unchanged.
+  let retaxed = 0;
+  if (!wasOld) {
+    copy.lineItems.forEach(li => {
+      const product = li.productId != null ? db.products.find(p => p.id === li.productId) : null;
+      const tax = product ? productTaxFor(biz, product) : categoryTaxFor(biz, li.catPath || []);
+      if (tax.rate !== li.taxRate || tax.includesVat !== li.includesVat) retaxed++;
+      li.taxRate = tax.rate; li.includesVat = tax.includesVat; li.taxEdited = false;
+    });
+    computeDocTotals(copy);
+  }
   docBuilder = copy;
   openDocBuilder();
-  toast(wasOld
-    ? `Converting ${DOC_TYPES[src.type].shortLabel} #${src.number} → ${cfg.shortLabel}, with VAT from each product's category`
-    : `Converting ${DOC_TYPES[src.type].shortLabel} #${src.number} → ${cfg.shortLabel}`, "ok", wasOld ? 4500 : 1800);
+  toast(wasOld || retaxed
+    ? `Converting ${DOC_TYPES[src.type].shortLabel} #${src.number} → ${cfg.shortLabel}, with VAT from each product's category as set today`
+    : `Converting ${DOC_TYPES[src.type].shortLabel} #${src.number} → ${cfg.shortLabel}`, "ok", wasOld || retaxed ? 4500 : 1800);
 };
 
 // Re-apply the selected customer's rate card to every line that came from the
@@ -8490,7 +8568,7 @@ const openDocBuilder = () => {
       row.appendChild(el("div", { class: "li-num" }, String(idx + 1)));
       row.appendChild(el("input", { class: "li-desc", placeholder: "Description", "aria-label": "Description", value: li.description, oninput: (e) => { li.description = e.target.value; }}));
       row.appendChild(el("input", { class: "li-unit", placeholder: "Unit", "aria-label": "Unit", value: li.unit, oninput: (e) => { li.unit = e.target.value; }}));
-      row.appendChild(el("input", { class: "li-qty", type: "number", inputmode: "decimal", placeholder: "Qty", "aria-label": "Quantity", value: li.qty, oninput: (e) => { li.qty = parseFloat(e.target.value) || 0; recomputeTotals(); refreshTotals(); if (docBuilder.shipping._userSetWeight === false || !docBuilder.shipping._userSetWeight) updateGross(); }}));
+      row.appendChild(el("input", { class: "li-qty", type: "number", inputmode: "decimal", placeholder: "Qty", "aria-label": "Quantity", min: "0", value: li.qty, oninput: (e) => { li.qty = Math.max(0, parseFloat(e.target.value) || 0); recomputeTotals(); refreshTotals(); if (docBuilder.shipping._userSetWeight === false || !docBuilder.shipping._userSetWeight) updateGross(); }}));
       const rateInp = el("input", { class: "li-rate", type: "number", inputmode: "decimal", placeholder: "Rate",
         "aria-label": v2 ? "Discounted rate, excluding VAT" : "Rate", value: v2 ? round2(li.discountedRate) : li.rate, oninput: (e) => {
         if (v2) li.discountedRate = parseFloat(e.target.value) || 0;
@@ -8546,6 +8624,7 @@ const openDocBuilder = () => {
     const bits = [];
     if (li.includesVat && li.taxRate > 0) bits.push(`price ${money(li.enteredPrice)} incl. ${li.taxRate}% VAT`);
     bits.push(`unit rate ${money(li.unitRate)} excl. VAT`);
+    if (li.taxEdited) bits.push(`VAT ${li.taxRate}% set on this document`);
     if (li.manualRate) {
       note.appendChild(el("span", { class: "li-note-none" }, bits.join(" → ")));
       note.appendChild(el("span", { class: "li-note-manual" }, "discounted rate typed by hand"));
@@ -8943,7 +9022,11 @@ const openDocBuilder = () => {
   wrap.appendChild(checkboxField(isCalcV2(docBuilder) ? "Show VAT separately in the summary" : "Separate VAT from prices", "separateVat", docBuilder, () => { recomputeTotals(); updateTotals(); }));
   if (isCalcV2(docBuilder)) {
     wrap.appendChild(el("div", { style: { fontSize: "11.5px", color: "var(--muted)", margin: "-4px 0 10px" } },
-      "VAT rates come from each product's category. This only changes how VAT is laid out in the summary — never the rates or the total."));
+      "Only changes how VAT is laid out in the summary — never the rates or the total."));
+    if (docBuilder.showDiscountedRate === undefined) docBuilder.showDiscountedRate = true;
+    wrap.appendChild(checkboxField("Show the discounted rate column on the document", "showDiscountedRate", docBuilder));
+    wrap.appendChild(el("div", { style: { fontSize: "11.5px", color: "var(--muted)", margin: "-4px 0 10px" } },
+      "Unticked, the document shows one Unit rate column with the rate actually charged, so quantity × rate = amount."));
   }
   // Totals
   const totCard = el("div", { class: "card totals" });
@@ -8965,7 +9048,7 @@ const openDocBuilder = () => {
     const rowInp = (l, k) => {
       const r = el("div", { class: "totals-row" });
       r.appendChild(el("div", {}, l));
-      const i = el("input", { type: "number", inputmode: "decimal", "aria-label": l, value: t[k] || 0, style: { width: "100px", textAlign: "right" }, oninput: (e) => { t[k] = parseFloat(e.target.value) || 0; recomputeTotals(); refreshTotals(); }});
+      const i = el("input", { type: "number", inputmode: "decimal", min: "0", placeholder: "0", "aria-label": l, value: t[k] ? t[k] : "", style: { width: "100px", textAlign: "right" }, oninput: (e) => { t[k] = Math.max(0, parseFloat(e.target.value) || 0); recomputeTotals(); refreshTotals(); }});
       r.appendChild(i);
       return r;
     };
@@ -8995,8 +9078,58 @@ const openDocBuilder = () => {
   // (docSummaryRows), with the extra charges as inputs. No tax-rate box —
   // rates come from the categories.
   let v2Keys = "";
+  // VAT rate on this document, editable per rate group. It starts from each
+  // product's category; changing it here changes only this document (the
+  // lines' snapshot), never the categories. A price that includes VAT is
+  // re-split at the new rate, so its unit rate moves too — the note says so.
+  const drawVatEditor = () => {
+    const box = el("div", { class: "vat-edit" });
+    const groups = new Map();
+    docBuilder.lineItems.forEach(li => groups.set(li.taxRate, (groups.get(li.taxRate) || []).concat(li)));
+    if (!groups.size) return box;
+    box.appendChild(el("div", { class: "vat-edit-title" }, "VAT rate"));
+    [...groups.entries()].sort((a, b) => b[0] - a[0]).forEach(([rate, lines]) => {
+      const row = el("div", { class: "totals-row" });
+      const incl = lines.filter(li => li.includesVat).length;
+      row.appendChild(el("div", {}, `${lines.length} item${lines.length === 1 ? "" : "s"}${incl ? ` (${incl} priced incl. VAT)` : ""}`));
+      const inp = el("input", { type: "number", inputmode: "decimal", min: "0", max: "100", step: "0.01", value: rate,
+        "aria-label": `VAT rate % for ${lines.length} item${lines.length === 1 ? "" : "s"} now at ${rate}%`,
+        style: { width: "80px", textAlign: "right" } });
+      // On change, not on every keystroke: typing "1" on the way to "13" would
+      // otherwise regroup the lines mid-edit.
+      inp.addEventListener("change", () => {
+        const v = validTaxRate(inp.value);
+        if (v === null) { toast("Enter a VAT rate from 0 to 100", "err"); inp.value = rate; return; }
+        if (v === rate) return;
+        lines.forEach(li => { li.taxRate = v; li.taxEdited = true; });
+        recomputeTotals(); rerenderLI(); updateTotals();
+        toast(`VAT on this document: ${lines.length} item${lines.length === 1 ? "" : "s"} now at ${v}%`);
+      });
+      const cell = el("div", { style: { display: "flex", alignItems: "center", gap: "4px" } }, [inp, el("span", {}, "%")]);
+      row.appendChild(cell);
+      box.appendChild(row);
+    });
+    if (docBuilder.lineItems.some(li => li.taxEdited)) {
+      box.appendChild(el("button", { type: "button", class: "li-note-reset", onclick: () => {
+        const biz = activeBiz();
+        docBuilder.lineItems.forEach(li => {
+          if (!li.taxEdited) return;
+          const product = li.productId != null ? db.products.find(p => p.id === li.productId) : null;
+          const tax = product ? productTaxFor(biz, product) : categoryTaxFor(biz, li.catPath || []);
+          li.taxRate = tax.rate; li.includesVat = tax.includesVat; li.taxEdited = false;
+        });
+        recomputeTotals(); rerenderLI(); updateTotals();
+        toast("VAT reset to each product's category");
+      } }, "Reset to the categories' VAT"));
+    }
+    box.appendChild(el("div", { class: "vat-edit-hint" },
+      "For this document only — categories are not changed. Items priced including VAT are re-split at the new rate."));
+    return box;
+  };
+
   const drawTotalsV2 = () => {
     const t = docBuilder.totals;
+    totCt.appendChild(drawVatEditor());
     const s = docSummaryRows(docBuilder);
     v2Keys = s.rows.map(r => r.key).join("|");
     const money = (v) => `${docBuilder.currency} ${fmt(v)}`;
@@ -9011,8 +9144,8 @@ const openDocBuilder = () => {
     const rowInp = (l, k) => {
       const r = el("div", { class: "totals-row" });
       r.appendChild(el("div", {}, l));
-      r.appendChild(el("input", { type: "number", inputmode: "decimal", "aria-label": l, value: t[k] || 0, style: { width: "100px", textAlign: "right" },
-        oninput: (e) => { t[k] = parseFloat(e.target.value) || 0; recomputeTotals(); refreshTotals(); } }));
+      r.appendChild(el("input", { type: "number", inputmode: "decimal", min: "0", placeholder: "0", "aria-label": l, value: t[k] ? t[k] : "", style: { width: "100px", textAlign: "right" },
+        oninput: (e) => { t[k] = Math.max(0, parseFloat(e.target.value) || 0); recomputeTotals(); refreshTotals(); } }));
       return r;
     };
     totCt.appendChild(rowInp("Delivery", "delivery"));
@@ -9521,6 +9654,9 @@ const renderPreview = (d, biz, cust) => {
   // columns they were issued with.
   const v2 = isCalcV2(d);
   if (v2) computeDocTotals(d);
+  // "Show discounted rate column" (Charges step). Off: one UNIT RATE column
+  // holding the rate actually charged, so quantity × rate = amount on paper.
+  const showDisc = v2 && d.showDiscountedRate !== false;
   const buildItemsTable = () => {
     const items = el("div", { class: "pv-items" });
     const table = el("table");
@@ -9529,7 +9665,9 @@ const renderPreview = (d, biz, cust) => {
     const cols = hidePrices
       ? ["S.N.", "DESCRIPTION", "QTY", "UNIT"]
       : v2
-        ? ["S.N.", "DESCRIPTION", "QTY", "UNIT", "UNIT RATE", "DISCOUNTED RATE", "TOTAL AMOUNT"]
+        ? (showDisc
+          ? ["S.N.", "DESCRIPTION", "QTY", "UNIT", "UNIT RATE", "DISCOUNTED RATE", "TOTAL AMOUNT"]
+          : ["S.N.", "DESCRIPTION", "QTY", "UNIT", "UNIT RATE", "TOTAL AMOUNT"])
         : ["S.N.", "DESCRIPTION", "QTY", "UNIT", "UNIT PRICE", "TAX", "TOTAL AMOUNT"];
     cols.forEach((h, i) => trH.appendChild(el("th", { class: i >= 2 && h !== "UNIT" ? "num" : "" }, h)));
     thead.appendChild(trH);
@@ -9553,8 +9691,12 @@ const renderPreview = (d, biz, cust) => {
     r.appendChild(el("td", {}, li.unit));
     if (!hidePrices && v2) {
       // Shown to the paisa; the line total uses the unrounded rates.
-      r.appendChild(el("td", { class: "num" }, money(li.unitRate)));
-      r.appendChild(el("td", { class: "num" }, money(li.discountedRate)));
+      if (showDisc) {
+        r.appendChild(el("td", { class: "num" }, money(li.unitRate)));
+        r.appendChild(el("td", { class: "num" }, money(li.discountedRate)));
+      } else {
+        r.appendChild(el("td", { class: "num" }, money(li.discountedRate)));
+      }
       r.appendChild(el("td", { class: "num" }, money(li.lineTotal)));
     } else if (!hidePrices) {
       r.appendChild(el("td", { class: "num" }, fmt(li.rate)));
@@ -9573,6 +9715,15 @@ const renderPreview = (d, biz, cust) => {
 
   const buildDisplayRow = (entry, serial) => buildItemRow(entry.li, serial);
 
+  // Extra charges print only when filled in — a column of "-" rows for
+  // freight, insurance and the rest was noise on most documents.
+  const printCharges = (trAdd) => {
+    const t = d.totals || {};
+    [["delivery", "Delivery"], ["freight", "Freight"], ["insurance", "Insurance"], ["legal", "Legal/Consular"],
+      ["inspection", "Inspection/Cert."], ["other1", t.other1Label || "Other"], ["other2", t.other2Label || "Other"]]
+      .forEach(([k, label]) => { if (Number(t[k]) > 0) trAdd(label, fmt(t[k])); });
+  };
+
   const buildTotalsBlock = () => {
     const t = d.totals;
     const wrap = el("div", { class: "pv-totals-wide" });
@@ -9583,17 +9734,17 @@ const renderPreview = (d, biz, cust) => {
       note.appendChild(el("div", {}, `Total items: ${d.lineItems.length}`));
       note.appendChild(el("div", {}, "Unit rates exclude VAT."));
       if (s.note) note.appendChild(el("div", {}, s.note));
+      // Each line is printed rounded to the paisa but the subtotal is worked
+      // from the exact values, so the printed lines can be a paisa off it.
+      const printedLines = round2(d.lineItems.reduce((sum, li) => sum + round2(li.lineTotal), 0));
+      if (printedLines !== t.subtotal) {
+        note.appendChild(el("div", {}, `Line amounts are rounded to the paisa; the subtotal is worked from exact values (${fmt(Math.abs(t.subtotal - printedLines))} difference).`));
+      }
       wrap.appendChild(note);
       const tbl = el("table");
       const trAdd = (l, v, cls) => { const r = el("tr", cls ? { class: cls } : {}); r.appendChild(el("td", {}, l)); r.appendChild(el("td", {}, v)); tbl.appendChild(r); };
       s.rows.forEach(r => trAdd(r.label, fmt(r.value), r.sub ? "sub" : ""));
-      if (Number(t.delivery) > 0) trAdd("Delivery", fmt(t.delivery));
-      if (!isQuote) {
-        trAdd("Freight", t.freight > 0 ? fmt(t.freight) : "-");
-        trAdd("Insurance", t.insurance > 0 ? fmt(t.insurance) : "-");
-        trAdd("Legal/Consular", t.legal > 0 ? fmt(t.legal) : "-");
-        trAdd("Inspection/Cert.", t.inspection > 0 ? fmt(t.inspection) : "-");
-      }
+      printCharges(trAdd);
       const grand = el("tr", { class: "grand" });
       grand.appendChild(el("td", {}, s.grandLabel));
       grand.appendChild(el("td", {}, `${d.currency} ${fmt(t.total)}`));
@@ -9612,13 +9763,7 @@ const renderPreview = (d, biz, cust) => {
     trAdd("Taxable", fmt(t.taxable));
     trAdd("Tax rate", (Number(t.taxRate) || 0).toFixed(3) + "%");
     trAdd("Tax", t.tax > 0 ? fmt(t.tax) : "-");
-    if (Number(t.delivery) > 0) trAdd("Delivery", fmt(t.delivery));
-    if (!isQuote) {
-      trAdd("Freight", t.freight > 0 ? fmt(t.freight) : "-");
-      trAdd("Insurance", t.insurance > 0 ? fmt(t.insurance) : "-");
-      trAdd("Legal/Consular", t.legal > 0 ? fmt(t.legal) : "-");
-      trAdd("Inspection/Cert.", t.inspection > 0 ? fmt(t.inspection) : "-");
-    }
+    printCharges(trAdd);
     const grand = el("tr", { class: "grand" });
     grand.appendChild(el("td", {}, "TOTAL"));
     grand.appendChild(el("td", {}, `${d.currency} ${fmt(t.total)}`));

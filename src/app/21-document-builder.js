@@ -31,6 +31,7 @@ const startNewDoc = (type) => {
     // saved before it keep the calculation they were issued with.
     calcVersion: CALC_VERSION,
     separateVat: true,
+    showDiscountedRate: true,
     lineItems: [],
     totals: { subtotal: 0, taxable: 0, taxRate: biz.taxRate || 0, tax: 0, delivery: 0, freight: 0, insurance: 0, legal: 0, inspection: 0, other1: 0, other1Label: "", other2: 0, other2Label: "", total: 0 },
     terms: defaultTermsFor(biz),
@@ -119,11 +120,24 @@ const convertDoc = (src, targetType) => {
   // source was saved before that existed. The source itself is not touched.
   const wasOld = !isCalcV2(copy);
   toCategoryVat(copy, biz);
+  // Already on category VAT: the new document still takes each category's VAT
+  // as it is today (a quotation may be months old). Price, quantity and
+  // discount carry across unchanged.
+  let retaxed = 0;
+  if (!wasOld) {
+    copy.lineItems.forEach(li => {
+      const product = li.productId != null ? db.products.find(p => p.id === li.productId) : null;
+      const tax = product ? productTaxFor(biz, product) : categoryTaxFor(biz, li.catPath || []);
+      if (tax.rate !== li.taxRate || tax.includesVat !== li.includesVat) retaxed++;
+      li.taxRate = tax.rate; li.includesVat = tax.includesVat; li.taxEdited = false;
+    });
+    computeDocTotals(copy);
+  }
   docBuilder = copy;
   openDocBuilder();
-  toast(wasOld
-    ? `Converting ${DOC_TYPES[src.type].shortLabel} #${src.number} → ${cfg.shortLabel}, with VAT from each product's category`
-    : `Converting ${DOC_TYPES[src.type].shortLabel} #${src.number} → ${cfg.shortLabel}`, "ok", wasOld ? 4500 : 1800);
+  toast(wasOld || retaxed
+    ? `Converting ${DOC_TYPES[src.type].shortLabel} #${src.number} → ${cfg.shortLabel}, with VAT from each product's category as set today`
+    : `Converting ${DOC_TYPES[src.type].shortLabel} #${src.number} → ${cfg.shortLabel}`, "ok", wasOld || retaxed ? 4500 : 1800);
 };
 
 // Re-apply the selected customer's rate card to every line that came from the
@@ -334,7 +348,7 @@ const openDocBuilder = () => {
       row.appendChild(el("div", { class: "li-num" }, String(idx + 1)));
       row.appendChild(el("input", { class: "li-desc", placeholder: "Description", "aria-label": "Description", value: li.description, oninput: (e) => { li.description = e.target.value; }}));
       row.appendChild(el("input", { class: "li-unit", placeholder: "Unit", "aria-label": "Unit", value: li.unit, oninput: (e) => { li.unit = e.target.value; }}));
-      row.appendChild(el("input", { class: "li-qty", type: "number", inputmode: "decimal", placeholder: "Qty", "aria-label": "Quantity", value: li.qty, oninput: (e) => { li.qty = parseFloat(e.target.value) || 0; recomputeTotals(); refreshTotals(); if (docBuilder.shipping._userSetWeight === false || !docBuilder.shipping._userSetWeight) updateGross(); }}));
+      row.appendChild(el("input", { class: "li-qty", type: "number", inputmode: "decimal", placeholder: "Qty", "aria-label": "Quantity", min: "0", value: li.qty, oninput: (e) => { li.qty = Math.max(0, parseFloat(e.target.value) || 0); recomputeTotals(); refreshTotals(); if (docBuilder.shipping._userSetWeight === false || !docBuilder.shipping._userSetWeight) updateGross(); }}));
       const rateInp = el("input", { class: "li-rate", type: "number", inputmode: "decimal", placeholder: "Rate",
         "aria-label": v2 ? "Discounted rate, excluding VAT" : "Rate", value: v2 ? round2(li.discountedRate) : li.rate, oninput: (e) => {
         if (v2) li.discountedRate = parseFloat(e.target.value) || 0;
@@ -390,6 +404,7 @@ const openDocBuilder = () => {
     const bits = [];
     if (li.includesVat && li.taxRate > 0) bits.push(`price ${money(li.enteredPrice)} incl. ${li.taxRate}% VAT`);
     bits.push(`unit rate ${money(li.unitRate)} excl. VAT`);
+    if (li.taxEdited) bits.push(`VAT ${li.taxRate}% set on this document`);
     if (li.manualRate) {
       note.appendChild(el("span", { class: "li-note-none" }, bits.join(" → ")));
       note.appendChild(el("span", { class: "li-note-manual" }, "discounted rate typed by hand"));
@@ -787,7 +802,11 @@ const openDocBuilder = () => {
   wrap.appendChild(checkboxField(isCalcV2(docBuilder) ? "Show VAT separately in the summary" : "Separate VAT from prices", "separateVat", docBuilder, () => { recomputeTotals(); updateTotals(); }));
   if (isCalcV2(docBuilder)) {
     wrap.appendChild(el("div", { style: { fontSize: "11.5px", color: "var(--muted)", margin: "-4px 0 10px" } },
-      "VAT rates come from each product's category. This only changes how VAT is laid out in the summary — never the rates or the total."));
+      "Only changes how VAT is laid out in the summary — never the rates or the total."));
+    if (docBuilder.showDiscountedRate === undefined) docBuilder.showDiscountedRate = true;
+    wrap.appendChild(checkboxField("Show the discounted rate column on the document", "showDiscountedRate", docBuilder));
+    wrap.appendChild(el("div", { style: { fontSize: "11.5px", color: "var(--muted)", margin: "-4px 0 10px" } },
+      "Unticked, the document shows one Unit rate column with the rate actually charged, so quantity × rate = amount."));
   }
   // Totals
   const totCard = el("div", { class: "card totals" });
@@ -809,7 +828,7 @@ const openDocBuilder = () => {
     const rowInp = (l, k) => {
       const r = el("div", { class: "totals-row" });
       r.appendChild(el("div", {}, l));
-      const i = el("input", { type: "number", inputmode: "decimal", "aria-label": l, value: t[k] || 0, style: { width: "100px", textAlign: "right" }, oninput: (e) => { t[k] = parseFloat(e.target.value) || 0; recomputeTotals(); refreshTotals(); }});
+      const i = el("input", { type: "number", inputmode: "decimal", min: "0", placeholder: "0", "aria-label": l, value: t[k] ? t[k] : "", style: { width: "100px", textAlign: "right" }, oninput: (e) => { t[k] = Math.max(0, parseFloat(e.target.value) || 0); recomputeTotals(); refreshTotals(); }});
       r.appendChild(i);
       return r;
     };
@@ -839,8 +858,58 @@ const openDocBuilder = () => {
   // (docSummaryRows), with the extra charges as inputs. No tax-rate box —
   // rates come from the categories.
   let v2Keys = "";
+  // VAT rate on this document, editable per rate group. It starts from each
+  // product's category; changing it here changes only this document (the
+  // lines' snapshot), never the categories. A price that includes VAT is
+  // re-split at the new rate, so its unit rate moves too — the note says so.
+  const drawVatEditor = () => {
+    const box = el("div", { class: "vat-edit" });
+    const groups = new Map();
+    docBuilder.lineItems.forEach(li => groups.set(li.taxRate, (groups.get(li.taxRate) || []).concat(li)));
+    if (!groups.size) return box;
+    box.appendChild(el("div", { class: "vat-edit-title" }, "VAT rate"));
+    [...groups.entries()].sort((a, b) => b[0] - a[0]).forEach(([rate, lines]) => {
+      const row = el("div", { class: "totals-row" });
+      const incl = lines.filter(li => li.includesVat).length;
+      row.appendChild(el("div", {}, `${lines.length} item${lines.length === 1 ? "" : "s"}${incl ? ` (${incl} priced incl. VAT)` : ""}`));
+      const inp = el("input", { type: "number", inputmode: "decimal", min: "0", max: "100", step: "0.01", value: rate,
+        "aria-label": `VAT rate % for ${lines.length} item${lines.length === 1 ? "" : "s"} now at ${rate}%`,
+        style: { width: "80px", textAlign: "right" } });
+      // On change, not on every keystroke: typing "1" on the way to "13" would
+      // otherwise regroup the lines mid-edit.
+      inp.addEventListener("change", () => {
+        const v = validTaxRate(inp.value);
+        if (v === null) { toast("Enter a VAT rate from 0 to 100", "err"); inp.value = rate; return; }
+        if (v === rate) return;
+        lines.forEach(li => { li.taxRate = v; li.taxEdited = true; });
+        recomputeTotals(); rerenderLI(); updateTotals();
+        toast(`VAT on this document: ${lines.length} item${lines.length === 1 ? "" : "s"} now at ${v}%`);
+      });
+      const cell = el("div", { style: { display: "flex", alignItems: "center", gap: "4px" } }, [inp, el("span", {}, "%")]);
+      row.appendChild(cell);
+      box.appendChild(row);
+    });
+    if (docBuilder.lineItems.some(li => li.taxEdited)) {
+      box.appendChild(el("button", { type: "button", class: "li-note-reset", onclick: () => {
+        const biz = activeBiz();
+        docBuilder.lineItems.forEach(li => {
+          if (!li.taxEdited) return;
+          const product = li.productId != null ? db.products.find(p => p.id === li.productId) : null;
+          const tax = product ? productTaxFor(biz, product) : categoryTaxFor(biz, li.catPath || []);
+          li.taxRate = tax.rate; li.includesVat = tax.includesVat; li.taxEdited = false;
+        });
+        recomputeTotals(); rerenderLI(); updateTotals();
+        toast("VAT reset to each product's category");
+      } }, "Reset to the categories' VAT"));
+    }
+    box.appendChild(el("div", { class: "vat-edit-hint" },
+      "For this document only — categories are not changed. Items priced including VAT are re-split at the new rate."));
+    return box;
+  };
+
   const drawTotalsV2 = () => {
     const t = docBuilder.totals;
+    totCt.appendChild(drawVatEditor());
     const s = docSummaryRows(docBuilder);
     v2Keys = s.rows.map(r => r.key).join("|");
     const money = (v) => `${docBuilder.currency} ${fmt(v)}`;
@@ -855,8 +924,8 @@ const openDocBuilder = () => {
     const rowInp = (l, k) => {
       const r = el("div", { class: "totals-row" });
       r.appendChild(el("div", {}, l));
-      r.appendChild(el("input", { type: "number", inputmode: "decimal", "aria-label": l, value: t[k] || 0, style: { width: "100px", textAlign: "right" },
-        oninput: (e) => { t[k] = parseFloat(e.target.value) || 0; recomputeTotals(); refreshTotals(); } }));
+      r.appendChild(el("input", { type: "number", inputmode: "decimal", min: "0", placeholder: "0", "aria-label": l, value: t[k] ? t[k] : "", style: { width: "100px", textAlign: "right" },
+        oninput: (e) => { t[k] = Math.max(0, parseFloat(e.target.value) || 0); recomputeTotals(); refreshTotals(); } }));
       return r;
     };
     totCt.appendChild(rowInp("Delivery", "delivery"));

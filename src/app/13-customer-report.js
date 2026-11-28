@@ -1,9 +1,21 @@
 // ==================== CUSTOMER REPORT ====================
+// What this customer was actually billed. A quotation, the proforma it became
+// and the final tax invoice are one sale, and a purchase order is a purchase —
+// adding them all together counted a sale up to three times. So the headline
+// figures use tax invoices; a customer who has none yet is shown on their
+// proformas instead, and the report says which. Every type is also listed on
+// its own, so nothing is hidden.
 const customerStats = (c) => {
   const docs = bizDocs().filter(d => d.customerId === c.id);
-  const sales = docs.filter(d => d.status !== "Cancelled");
+  const live = docs.filter(d => d.status !== "Cancelled");
+  const basisType = live.some(d => d.type === "INV") ? "INV" : live.some(d => d.type === "PI") ? "PI" : null;
+  const sales = basisType ? live.filter(d => d.type === basisType) : [];
   const total = sales.reduce((s, d) => s + (d.totals?.total || 0), 0);
   const discount = sales.reduce((s, d) => s + (d.totals?.discountGiven || 0), 0);
+  const byType = ["INV", "PI", "QT", "PO", "DN"].map(t => {
+    const list = live.filter(d => d.type === t);
+    return { type: t, n: list.length, value: list.reduce((s, d) => s + (d.totals?.total || 0), 0) };
+  }).filter(r => r.n);
   const dates = docs.map(d => d.date).filter(Boolean).sort();
   const byStatus = {};
   docs.forEach(d => { byStatus[d.status || "Draft"] = (byStatus[d.status || "Draft"] || 0) + 1; });
@@ -11,10 +23,12 @@ const customerStats = (c) => {
   const mix = {};
   sales.forEach(d => (d.lineItems || []).forEach(li => {
     const key = (li.catPath && li.catPath.length) ? li.catPath[0] : (li.description || "Other");
-    mix[key] = (mix[key] || 0) + (li.qty || 0) * (li.rate || 0);
+    // VAT-exclusive line value on category-VAT documents; older ones only
+    // stored the rate they printed.
+    mix[key] = (mix[key] || 0) + (isCalcV2(d) ? (li.lineTotal || 0) : (li.qty || 0) * (li.rate || 0));
   }));
   const mixArr = Object.entries(mix).sort((a, b) => b[1] - a[1]);
-  return { docs, sales, total, discount, dates, byStatus, mixArr,
+  return { docs, sales, total, discount, dates, byStatus, mixArr, byType, basisType,
     avg: sales.length ? total / sales.length : 0 };
 };
 
@@ -58,11 +72,31 @@ const openCustomerReport = (c) => {
     b.appendChild(el("div", { class: "rpt-stat-l" }, label));
     grid.appendChild(b);
   };
+  const basisName = st.basisType === "INV" ? "tax invoice" : st.basisType === "PI" ? "proforma" : "";
   stat("Documents", String(st.docs.length));
-  stat("Total value", `${cur} ${fmt(st.total)}`);
-  stat("Average", `${cur} ${fmt(st.avg)}`);
+  stat(st.basisType === "INV" ? "Invoiced" : st.basisType === "PI" ? "Proforma value" : "Invoiced", `${cur} ${fmt(st.total)}`);
+  stat(basisName ? `Average ${basisName}` : "Average", `${cur} ${fmt(st.avg)}`);
   stat("Discount given", `${cur} ${fmt(st.discount)}`);
   sum.appendChild(grid);
+  sum.appendChild(el("div", { class: "rpt-note" }, st.basisType === "INV"
+    ? "Invoiced, average and discount are from tax invoices only, so a quotation and the invoice it became are not counted twice. Cancelled documents are left out."
+    : st.basisType === "PI"
+      ? "No tax invoices yet — these figures are from proforma invoices. Cancelled documents are left out."
+      : "No invoices yet."));
+  if (st.byType.length) {
+    const bt = el("table", { class: "rpt-tbl", style: { marginTop: "8px" } });
+    const h = el("tr");
+    h.appendChild(el("th", {}, "Type")); h.appendChild(el("th", { style: { textAlign: "right" } }, "Count")); h.appendChild(el("th", { style: { textAlign: "right" } }, "Value"));
+    bt.appendChild(h);
+    st.byType.forEach(r => {
+      const tr = el("tr");
+      tr.appendChild(el("td", {}, DOC_TYPES[r.type].label + (r.type === "PO" ? " (bought from them)" : "")));
+      tr.appendChild(el("td", { style: { textAlign: "right" } }, String(r.n)));
+      tr.appendChild(el("td", { style: { textAlign: "right" } }, r.type === "DN" ? "—" : fmt(r.value)));
+      bt.appendChild(tr);
+    });
+    sum.appendChild(bt);
+  }
   if (st.dates.length) {
     sum.appendChild(el("div", { class: "rpt-note" },
       `First: ${st.dates[0]} • Latest: ${st.dates[st.dates.length - 1]}`));

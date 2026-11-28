@@ -30,7 +30,7 @@ const load = (saved) => {
   };
   vm.createContext(ctx);
   const code = FILES.map(f => fs.readFileSync(path.join(APP, f), "utf8")).join("\n\n")
-    + "\n;this.api = { getDb: () => db, setDb: (d) => { db = d; }, normalizeDB, toCategoryVat, isCalcV2, round2, money, fmt, makeLine, priceLine, computeDocTotals, legacyDocTotals, docSummaryRows, categoryTaxFor, productTaxFor, CALC_VERSION };";
+    + "\n;this.api = { getDb: () => db, setDb: (d) => { db = d; }, normalizeDB, amountToWords, toCategoryVat, isCalcV2, round2, money, fmt, makeLine, priceLine, computeDocTotals, legacyDocTotals, docSummaryRows, categoryTaxFor, productTaxFor, CALC_VERSION };";
   vm.runInContext(code, ctx);
   return ctx.api;
 };
@@ -310,3 +310,129 @@ test("Converting an old document makes a new one with category VAT; the old one 
   assert.equal(copy.totals.total, round2js(copy.totals.subtotal + copy.totals.tax + 20));
 });
 function round2js(x) { return Math.round(x * 100) / 100; }
+
+// ---- Added by the VAT logic check (prompts/vat-logic-check.md) ----
+
+test("0% category with 'includes VAT' ticked extracts nothing", () => {
+  const { api, biz } = setup({ Z: { rate: 0, includesVat: true } });
+  const li = api.makeLine({ product: product(100, "Z"), qty: 1, biz });
+  assert.equal(li.unitRate, 100);
+  const d = doc(api, [li]);
+  assert.equal(d.totals.tax, 0);
+  assert.equal(d.totals.total, 100);
+});
+
+test("Decimal tax rates: 112.50 incl. 12.5% is 100 + 12.50", () => {
+  const { api, biz } = setup({ X: { rate: 12.5, includesVat: true } });
+  const d = doc(api, [api.makeLine({ product: product(112.5, "X"), qty: 1, biz })]);
+  near(d.lineItems[0].unitRate, 100, 1e-9);
+  assert.equal(d.totals.tax, 12.5);
+  assert.equal(d.totals.total, 112.5);
+});
+
+test("Invalid category rates (over 100, negative, blank) fall back to the parent", () => {
+  const { api, biz } = setup({ X: { rate: 150 }, Y: { rate: -5 }, W: { rate: "" } });
+  ["X", "Y", "W"].forEach(k => assert.equal(api.categoryTaxFor(biz, [k]).rate, 13, k));
+});
+
+test("Discounts: 100% gives a zero line; over 100% is capped; applied once only", () => {
+  const { api, biz } = setup({ X: { rate: 13, includesVat: false } });
+  const full = api.makeLine({ product: product(100, "X"), qty: 3, discountPct: 100, biz });
+  assert.equal(full.discountedRate, 0);
+  assert.equal(doc(api, [full]).totals.discountGiven, 300);
+  assert.equal(api.makeLine({ product: product(100, "X"), qty: 1, discountPct: 150, biz }).discountedRate, 0);
+  // re-pricing the same line twice must not compound the discount
+  const li = api.makeLine({ product: product(100, "X"), qty: 1, discountPct: 10, biz });
+  api.priceLine(li); api.priceLine(li);
+  assert.equal(li.discountedRate, 90);
+});
+
+test("A hand-typed rate, then back to the rate card, restores the card price", () => {
+  const { api, biz } = setup({ X: { rate: 13, includesVat: false } });
+  const li = api.makeLine({ product: product(100, "X"), qty: 1, discountPct: 10, biz });
+  li.manualRate = true; li.discountedRate = 70; api.priceLine(li);
+  assert.equal(li.lineTotal, 70);
+  li.manualRate = false; api.priceLine(li);
+  assert.equal(li.discountedRate, 90);
+});
+
+test("A draft line keeps its VAT snapshot if the product is moved to another category", () => {
+  const { api, biz } = setup({ C: { rate: 13, includesVat: true }, H: { rate: 0, includesVat: false } });
+  const p = product(113, "C");
+  const li = api.makeLine({ product: p, qty: 1, biz });
+  p.category = "H";
+  const d = doc(api, [li]);
+  assert.equal(li.taxRate, 13);
+  assert.equal(d.totals.total, 113);
+});
+
+test("A product's migrated taxOverride wins over its category", () => {
+  const { api, biz } = setup({ C: { rate: 13, includesVat: true } });
+  const li = api.makeLine({ product: product(100, "C", { taxOverride: { rate: 0, includesVat: false } }), qty: 1, biz });
+  assert.equal(li.taxRate, 0);
+  assert.equal(li.unitRate, 100);
+});
+
+test("Many lines: subtotal is the rounded exact sum and the summary adds up", () => {
+  const { api, biz } = setup({ X: { rate: 13, includesVat: false } });
+  const lines = Array.from({ length: 500 }, (_, i) => api.makeLine({ product: product(0.333 + i * 0.0137, "X", { id: i }), qty: 3, discountPct: 7, biz }));
+  const d = doc(api, lines);
+  assert.equal(d.totals.subtotal, api.round2(lines.reduce((s, l) => s + l.lineTotal, 0)));
+  assert.equal(d.totals.total, api.round2(d.totals.subtotal + d.totals.tax + d.totals.charges));
+});
+
+test("Amount in words uses the rounded total (1234.565 → 57 paisa)", () => {
+  const { api } = setup();
+  assert.match(api.amountToWords(api.round2(1234.565), "NPR"), /Fifty Seven Paisa Only$/);
+});
+
+// ---- Bugs found by the VAT check — fixed; these keep them fixed.
+
+test("round2 handles numbers JavaScript writes in exponent form", () => {
+  const { api } = setup();
+  [1e-7, 5.5e-17, 1.4e-14, -1e-8].forEach(v => assert.equal(api.round2(v), 0, String(v)));
+});
+
+test("Typing the unit rate by hand on a VAT-inclusive line does not make 'discount given' NaN", () => {
+  const { api, biz } = setup({ C: { rate: 13, includesVat: true } });
+  const li = api.makeLine({ product: product(113, "C"), qty: 1, biz });
+  li.manualRate = true; li.discountedRate = 100;
+  const d = doc(api, [li]);
+  assert.ok(Number.isFinite(d.totals.discountGiven), "discountGiven is " + d.totals.discountGiven);
+  assert.ok(Number.isFinite(d.totals.total));
+});
+
+test("With several tax rates, the 'Taxable @ rate' rows add up to the subtotal shown", () => {
+  const { api, biz } = setup({ A: { rate: 13, includesVat: false }, B: { rate: 5, includesVat: false } });
+  const d = doc(api, [api.makeLine({ product: product(10.005, "A", { id: 1 }), qty: 1, biz }), api.makeLine({ product: product(20.005, "B", { id: 2 }), qty: 1, biz })]);
+  assert.equal(api.round2(d.totals.taxGroups.reduce((s, g) => s + g.taxable, 0)), d.totals.subtotal);
+});
+
+test("Quantities below zero count as zero — no negative VAT", () => {
+  const { api, biz } = setup({ X: { rate: 13, includesVat: false } });
+  const li = api.makeLine({ product: product(100, "X"), qty: -2, biz });
+  const d = doc(api, [li]);
+  assert.equal(li.qty, 0);
+  assert.equal(d.totals.tax, 0);
+  assert.equal(d.totals.total, 0);
+});
+
+test("A damaged line tax rate falls back to its category, and is marked", () => {
+  const { api, biz } = setup({ C: { rate: 13, includesVat: true } });
+  const li = api.makeLine({ product: product(113, "C"), qty: 1, biz });
+  li.taxRate = "abc";
+  api.priceLine(li);
+  assert.equal(li.taxRate, 13);
+  assert.equal(li.taxRateRepaired, true);
+  near(li.unitRate, 100, 1e-9);
+});
+
+test("Editing a line's VAT rate on the document re-splits a VAT-inclusive price", () => {
+  const { api, biz } = setup({ C: { rate: 13, includesVat: true } });
+  const li = api.makeLine({ product: product(113, "C"), qty: 1, biz });
+  li.taxRate = 5; li.taxEdited = true;
+  const d = doc(api, [li]);
+  near(li.unitRate, 107.61904761904762, 1e-9);
+  assert.equal(d.totals.tax, 5.38);
+  assert.equal(d.totals.total, 113, "the price including VAT is still what is charged");
+});

@@ -76,13 +76,17 @@ const exportDocumentsCSV = () => {
       tax: (d.totals?.tax ?? 0).toFixed(2),
       total: (d.totals?.total ?? 0).toFixed(2),
       discountGiven: (d.totals?.discountGiven ?? 0).toFixed(2),
-      lineCount: (d.lineItems || []).length
+      lineCount: (d.lineItems || []).length,
+      // Category-VAT documents can mix rates; list taxable and VAT per rate,
+      // e.g. "13%: 1560.51 | 0%: 1718.50".
+      taxableByRate: (d.totals?.taxGroups || []).map(g => `${g.rate}%: ${g.taxable.toFixed(2)}`).join(" | "),
+      vatByRate: (d.totals?.taxGroups || []).map(g => `${g.rate}%: ${g.tax.toFixed(2)}`).join(" | ")
     };
   });
   if (!rows.length) { toast("No documents to export", "err"); return; }
   const code = (activeBiz()?.shortCode || autoShortCode(activeBiz()?.name)).replace(/\s+/g, "");
   downloadTextFile(toCSV(rows, ["type", "number", "date", "status", "party", "currency",
-    "subtotal", "tax", "total", "discountGiven", "lineCount"]), `documents_${code}_${today()}.csv`);
+    "subtotal", "tax", "total", "discountGiven", "lineCount", "taxableByRate", "vatByRate"]), `documents_${code}_${today()}.csv`);
   toast(`Exported ${rows.length} documents`);
 };
 

@@ -830,3 +830,8 @@ svg.ico3d { display: block; flex: none; }
 .vat-compare-note { font-size: 12px; color: var(--muted); margin-bottom: 6px; line-height: 1.45; }
 .vat-compare-note.warn { color: #b45309; font-weight: 600; }
 @media (max-width: 420px) { .vat-compare { grid-template-columns: 1fr; } }
+
+/* Charges step: VAT rate editor. */
+.vat-edit { border-bottom: 1px solid var(--divider); padding-bottom: 8px; margin-bottom: 8px; }
+.vat-edit-title { font-size: 11px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--primary); margin-bottom: 2px; }
+.vat-edit-hint { font-size: 11px; color: var(--muted); margin-top: 4px; line-height: 1.4; }
