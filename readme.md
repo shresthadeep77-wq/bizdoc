@@ -4,7 +4,7 @@ A single-page app for creating business documents — proforma invoices, purchas
 orders, quotations, tax invoices and delivery notes — with PDF, PNG, print and
 WhatsApp output.
 
-Live: https://shresthadeep77-wq.github.io/bizdoc/
+Live: https://shresthadeep77-wq.github.io/bizdoc/ (the website) · https://shresthadeep77-wq.github.io/bizdoc/app/ (the app)
 
 There is no server and no account. Everything you enter is stored in your own
 browser (localStorage), which means **data is per browser and per device**. Use
@@ -14,11 +14,16 @@ Settings -> Data & backup to move it anywhere else.
 
 - **No framework, no dependencies, no install.** Plain JavaScript that builds
   the screen with a small `el()` helper.
-- `index.html` at the root is the whole app in one file — that is what GitHub
-  Pages serves, and it works offline or straight off a `file://` path. The two
-  PDF libraries sit beside it in `lib/` and are fetched only when needed.
-- Around it sit a handful of ordinary HTML pages — the written guides — plus a
-  custom `404.html`, a sitemap and a robots file.
+- `index.html` at the root is the public landing page: what the app is, what it
+  does, and a button into it.
+- `app/index.html` is the whole app in one file. It works offline, and off a
+  `file://` path as long as the folders beside it come along. The two PDF
+  libraries sit in `lib/` and are fetched only when needed.
+- Around them sit the written guides, a custom `404.html`, a sitemap and a
+  robots file.
+- Old links (`/bizdoc/#/customers`) and home-screen icons installed before the
+  move still land in the app: the landing page forwards any `#/…` address, and
+  any launch as an installed app, straight on to `app/`.
 - `src/` is the same code split up so it is comfortable to edit.
 - `node build.js` builds all of it. It is the only build step.
 
@@ -33,7 +38,9 @@ src/
   site/           the written guide pages (see "The site around the app")
     pages.json    every route, its title, description and copy — one source
     layout.html   shared page shell for the guides and the 404
-    site.css      styling for those pages only
+    site.css      styling for those pages
+    home.css      extra styling for the landing page only
+    body-home.html  the landing page
     body-*.html   the prose of each page
 build.js          the only build step
 sw.js             service worker, so the app opens with no internet
@@ -43,7 +50,8 @@ tools/            regenerates assets/ — only needed if a template changes
 Built into the repo root, and served from there by GitHub Pages:
 
 ```
-index.html                    the app
+index.html                    the landing page
+app/index.html                the app
 lib/jspdf.js, html2canvas.js  fetched only when someone exports
 documents/ customers/ products/ offline/ privacy/    the guides
 admin/                        the private usage dashboard (noindex)
@@ -60,6 +68,8 @@ if you add or rename a file, add it there too.
 ```
 node build.js          rebuild everything from src/
 node build.js --check  fail if the built files are stale (run before committing)
+node --test tests/calc.test.js
+                       VAT, discount and totals tests (no install needed)
 node build.js --single [out.html]
                        one fully self-contained file, libraries and all
 node tools/make-assets.js
@@ -146,6 +156,7 @@ file for that case.
 | loading/repairing saved data | `src/app/01-storage.js` |
 | PDF / PNG / WhatsApp export | `src/app/24-share.js` |
 | routing, page titles, structured data | `src/app/28-routing-seo.js` |
+| VAT, discounts, totals (the one calculation engine) | `src/app/05b-vat-and-totals.js` |
 | what gets recorded for /admin | `src/app/00-analytics.js` |
 | the admin dashboard | `src/admin/` |
 | the guide pages' wording | `src/site/body-*.html` |

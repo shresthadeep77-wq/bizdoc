@@ -15,7 +15,7 @@ const ROUTES = {
   dashboard: {
     hash: "#/",
     h1: "Dashboard",
-    lede: "Proforma invoices, purchase orders and quotations — created here, stored on this device.",
+    lede: null, // the dashboard header already says which business this is
     title: null, // home keeps the document's own title — see applyRouteMeta
     description: null,
     crumb: null, // home is the breadcrumb root, not a step inside it
@@ -187,12 +187,14 @@ const renderAppFooter = (tab) => {
   const add = (href, label) => {
     if (seen.has(href)) return; // the documents tab's own guide is also the general one
     seen.add(href);
-    links.appendChild(el("a", { href }, label));
+    // The app lives in /app/; the guides sit one level up beside it.
+    links.appendChild(el("a", { href: "../" + href }, label));
   };
   if (r.guide) add(r.guide, `How ${r.crumb.toLowerCase()} work`);
   add("documents/", "Document types");
   add("offline/", "Offline & install");
   add("privacy/", "Privacy");
+  add("", "About PI & PO Maker");
   foot.appendChild(links);
   return foot;
 };

@@ -33,28 +33,28 @@ const renderCustomers = () => {
         if (!ids.length) { toast("Nothing selected", "err"); return; }
         const text = db.customers.filter(c => ids.includes(c.id)).map(customerToLine).join("\n");
         shareText(text, "Customers");
-      }}, "📤 Share"),
+      }}, ic("share", "Share")),
       ...(db.businesses.length > 1 ? [el("button", { class: "btn btn-secondary bulk-mini", onclick: () => {
         const ids = [...bulkSel.ids];
         if (!ids.length) { toast("Nothing selected", "err"); return; }
         openMoveCustomersModal(ids);
-      }}, "🏢 Move to…")] : [])]));
+      }}, ic("building", "Move to…"))] : [])]));
   } else {
     if (list.length) {
       const bulkRow = el("div", { style: { display: "flex", gap: "6px", marginBottom: "12px", flexWrap: "wrap" } });
-      bulkRow.appendChild(el("button", { class: "btn btn-secondary", onclick: openBulkCustomerModal }, "📋 Bulk add customers"));
-      bulkRow.appendChild(el("button", { class: "btn btn-secondary", onclick: () => bulkToggleMode("cust") }, "☑️ Select"));
+      bulkRow.appendChild(el("button", { class: "btn btn-secondary", onclick: openBulkCustomerModal }, ic("clipboard", "Bulk add customers")));
+      bulkRow.appendChild(el("button", { class: "btn btn-secondary", onclick: () => bulkToggleMode("cust") }, ic("checkSquare", "Select")));
       wrap.appendChild(bulkRow);
     }
   }
 
   const listCt = el("div", { id: "cust-list" });
   if (list.length === 0) {
-    listCt.appendChild(emptyState("\u{1F465}", "No customers yet",
+    listCt.appendChild(emptyState("people", "No customers yet",
       "Customers appear on your documents as the bill-to party. Add one to get started.",
       { label: "+ Add a customer", onclick: () => openCustomerModal(null) }));
     listCt.appendChild(el("div", { style: { textAlign: "center", marginTop: "-8px" } },
-      el("button", { class: "btn btn-secondary", type: "button", onclick: openBulkCustomerModal }, "📋 Or paste a list")));
+      el("button", { class: "btn btn-secondary", type: "button", onclick: openBulkCustomerModal }, ic("clipboard", "Or paste a list"))));
   } else {
     list.forEach(c => listCt.appendChild(renderCustomerItem(c)));
   }

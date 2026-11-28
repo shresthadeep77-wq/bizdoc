@@ -69,6 +69,8 @@ h1 {
   font-size: clamp(28px, 5vw, 42px); line-height: 1.16; letter-spacing: -.02em;
   color: var(--text); margin: 14px 0 0; font-weight: 700; max-width: 26ch;
 }
+.page-icon3d { margin: 18px 0 -6px; }
+.page-icon3d svg { display: block; }
 .lede { font-size: clamp(17px, 2.4vw, 20px); color: var(--muted); margin-top: 16px; max-width: 62ch; }
 h2 { font-size: 22px; margin: 44px 0 12px; letter-spacing: -.01em; color: var(--text); }
 h3 { font-size: 16px; margin: 0 0 6px; color: var(--primary); }
@@ -122,8 +124,16 @@ tbody th { font-weight: 700; color: var(--text); }
 }
 
 @media (max-width: 560px) {
-  .site-head { padding-bottom: 4px; }
-  .site-nav { margin-left: 0; }
+  .site-head { padding-bottom: 4px; gap: 10px; }
+  /* One swipeable row instead of two rows of pills pushing the page down. */
+  .site-nav {
+    margin: 0 -24px; padding: 4px 24px 8px; width: calc(100% + 48px);
+    flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch;
+  }
+  .site-nav::-webkit-scrollbar { display: none; }
+  .site-nav a { white-space: nowrap; flex: none; }
+  /* The app button stays in the header row itself, always visible. */
+  .site-nav .nav-app { order: -1; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition-duration: .001ms !important; scroll-behavior: auto !important; }
@@ -145,3 +155,10 @@ tbody th { font-weight: 700; color: var(--text); }
 .notfound ul { display: inline-block; text-align: left; margin-top: 8px; }
 /* The page is centred, but a paragraph of prose inside it should not be. */
 .notfound .note { text-align: left; max-width: 62ch; margin-left: auto; margin-right: auto; }
+
+/* "Open the app" — the one action every page offers, at the end of the nav. */
+.site-nav .nav-app {
+  background: var(--primary); color: #fff; box-shadow: var(--shadow-sm);
+  margin-left: 6px;
+}
+.site-nav .nav-app:hover { background: var(--primary-dark); color: #fff; }

@@ -1,0 +1,157 @@
+<section class="hero" aria-labelledby="hero-title">
+  <div class="hero-copy">
+    <p class="eyebrow">Free · No account · Works offline</p>
+    <h1 id="hero-title">Proforma invoices, purchase orders and quotations — made in your browser.</h1>
+    <p class="lede">Pick a customer, add products from your price list, and get a clean A4 document as a PDF, an image, a printout or a WhatsApp message. Your data never leaves your device.</p>
+    <div class="cta">
+      <a class="btn btn-primary btn-lg" href="{{root}}app/">Open the app — it's free</a>
+      <a class="btn btn-secondary btn-lg" href="#how">See how it works</a>
+    </div>
+    <ul class="hero-proof" aria-label="Highlights">
+      <li>No sign-up</li>
+      <li>Installs on phone &amp; desktop</li>
+      <li>Nothing uploaded</li>
+    </ul>
+  </div>
+
+  <!-- A sample document drawn in HTML: it weighs a few hundred bytes, stays
+       sharp at any size and needs no screenshot kept in sync with the app. -->
+  <div class="hero-doc" aria-hidden="true">
+    <div class="doc-sheet">
+      <div class="doc-head">
+        <div>
+          <div class="doc-logo">DJ</div>
+          <div class="doc-biz">Deep Jyoti Traders</div>
+          <div class="doc-small">Lalitpur · PAN 601234567</div>
+        </div>
+        <div class="doc-title">PROFORMA<br>INVOICE</div>
+      </div>
+      <div class="doc-meta">
+        <span>Invoice # <b>2026-0142</b></span>
+        <span>Date <b>27 Nov 2026</b></span>
+      </div>
+      <div class="doc-party"><span class="doc-label">Customer</span>Sajilo Nirman Pvt. Ltd.</div>
+      <table class="doc-table">
+        <thead><tr><th>Description</th><th>Qty</th><th>Rate</th><th>Amount</th></tr></thead>
+        <tbody>
+          <tr><td><i>PVC</i>110mm Elbow</td><td>120</td><td>212.00</td><td>25,440.00</td></tr>
+          <tr><td><i>PVC</i>4" Pipe, 6 m</td><td>40</td><td>1,180.00</td><td>47,200.00</td></tr>
+          <tr><td><i>CPVC</i>1" Tee</td><td>200</td><td>58.50</td><td>11,700.00</td></tr>
+        </tbody>
+      </table>
+      <div class="doc-totals">
+        <div><span>Subtotal</span><span>84,340.00</span></div>
+        <div><span>VAT 13%</span><span>10,964.20</span></div>
+        <div class="doc-grand"><span>Total</span><span>NPR 95,304.20</span></div>
+      </div>
+      <div class="doc-foot">
+        <div class="doc-qr"></div>
+        <div class="doc-sign">Authorised signatory</div>
+      </div>
+    </div>
+    <div class="doc-chip chip-pdf">PDF</div>
+    <div class="doc-chip chip-wa">WhatsApp</div>
+  </div>
+</section>
+
+<section class="band" aria-labelledby="types-title">
+  <h2 id="types-title" class="section-title">Five documents, one product list</h2>
+  <p class="section-lede">Each type keeps its own number series and validity period. A quotation converts into an invoice without retyping a line.</p>
+  <ul class="type-grid">
+    <li><div class="type-icon">{{icon3d:proforma:64}}</div><span class="type-tag">PI</span><h3>Proforma invoice</h3><p>The quote a buyer pays against before goods ship.</p></li>
+    <li><div class="type-icon">{{icon3d:purchase:64}}</div><span class="type-tag">PO</span><h3>Purchase order</h3><p>Addressed to your supplier, with a delivery-by date.</p></li>
+    <li><div class="type-icon">{{icon3d:quotation:64}}</div><span class="type-tag">QT</span><h3>Quotation</h3><p>Valid for a set number of days, converts in one tap.</p></li>
+    <li><div class="type-icon">{{icon3d:invoice:64}}</div><span class="type-tag">INV</span><h3>Tax invoice</h3><p>VAT worked out for you, ready to hand over.</p></li>
+    <li><div class="type-icon">{{icon3d:delivery:64}}</div><span class="type-tag">DN</span><h3>Delivery note</h3><p>Quantities and driver details, with prices hidden.</p></li>
+  </ul>
+</section>
+
+<section aria-labelledby="features-title">
+  <h2 id="features-title" class="section-title">Everything a small trading business needs</h2>
+  <div class="feature-grid">
+    <article class="feature">
+      <div class="feature-icon">{{icon3d:people:60}}</div>
+      <h3>Customers that fill in the paperwork</h3>
+      <p>Enter a company once. Address, VAT/PAN and agreed category discounts appear on every document after that.</p>
+      <a href="{{root}}customers/">How customers work →</a>
+    </article>
+    <article class="feature">
+      <div class="feature-icon">{{icon3d:box:60}}</div>
+      <h3>Your price list, organised</h3>
+      <p>Part numbers, units, rates, weights and HSN codes in nested categories, with bulk rate updates and CSV import.</p>
+      <a href="{{root}}products/">How products work →</a>
+    </article>
+    <article class="feature">
+      <div class="feature-icon">{{icon3d:document:60}}</div>
+      <h3>Real A4 output</h3>
+      <p>Paginated documents with your logo, signature, stamp and a bank payment QR — the same on screen, in the PDF and on paper.</p>
+      <a href="{{root}}documents/">See the document types →</a>
+    </article>
+    <article class="feature">
+      <div class="feature-icon">{{icon3d:offline:60}}</div>
+      <h3>Works with no internet</h3>
+      <p>Install it to your home screen or desktop. After the first visit it opens and works with the connection off.</p>
+      <a href="{{root}}offline/">Install and offline →</a>
+    </article>
+    <article class="feature">
+      <div class="feature-icon">{{icon3d:chat:60}}</div>
+      <h3>Send it the way customers want</h3>
+      <p>Download a PDF or PNG, print it, or share the document image straight into a WhatsApp chat.</p>
+    </article>
+    <article class="feature">
+      <div class="feature-icon">{{icon3d:lock:60}}</div>
+      <h3>Private by design</h3>
+      <p>No account and no server. Back up to a file or your own Google Drive whenever you choose.</p>
+      <a href="{{root}}privacy/">Where your data lives →</a>
+    </article>
+  </div>
+</section>
+
+<section id="how" class="band" aria-labelledby="how-title">
+  <h2 id="how-title" class="section-title">From price list to PDF in three steps</h2>
+  <ol class="steps">
+    <li><span class="step-num">1</span><h3>Set up your business</h3><p>Name, address, logo, bank account and number format. A minute, once.</p></li>
+    <li><span class="step-num">2</span><h3>Add customers and products</h3><p>Type them in, paste a list, or import a CSV from Excel.</p></li>
+    <li><span class="step-num">3</span><h3>Create and send</h3><p>Choose the customer, add items, and export or share the finished document.</p></li>
+  </ol>
+</section>
+
+<section class="privacy-band" aria-labelledby="privacy-title">
+  <div>
+    <h2 id="privacy-title">Your data stays on your device</h2>
+    <p>Everything you type is stored in this browser, on this device. There is no account to create and no server that ever sees your customers, prices or documents.</p>
+  </div>
+  <a class="btn btn-light" href="{{root}}privacy/">Read the privacy page</a>
+</section>
+
+<section aria-labelledby="faq-title">
+  <h2 id="faq-title" class="section-title">Questions</h2>
+  <div class="faq">
+    <details>
+      <summary>Is it really free?</summary>
+      <p>Yes. There is no plan, trial or limit. The app runs entirely in your browser, so there is no server to pay for.</p>
+    </details>
+    <details>
+      <summary>What happens if I clear my browser or change phones?</summary>
+      <p>Your data lives in the browser you used, so make a backup first: Settings → Data &amp; backup saves a file, or a copy in your own Google Drive. Restore it on the new device in one step.</p>
+    </details>
+    <details>
+      <summary>Does it handle VAT and discounts?</summary>
+      <p>Yes. Set the VAT rate on each product category — and whether prices you enter there already include VAT — then give customers percentage discounts per category. Unit rates, discounted rates, VAT by rate and the amount in words are worked out for you.</p>
+    </details>
+    <details>
+      <summary>Can I use it for more than one business?</summary>
+      <p>Yes. Add as many businesses as you need and switch between them from the top bar. Each keeps its own customers, products, numbering and branding.</p>
+    </details>
+    <details>
+      <summary>Does it work on a phone?</summary>
+      <p>Yes — it is built for phones first, and works the same on a tablet or a computer. Install it from your browser's menu to get an app icon.</p>
+    </details>
+  </div>
+</section>
+
+<section class="final-cta" aria-labelledby="final-title">
+  <h2 id="final-title">Make your first document in a couple of minutes</h2>
+  <p>No sign-up. Open it and start.</p>
+  <a class="btn btn-primary btn-lg" href="{{root}}app/">Open PI &amp; PO Maker</a>
+</section>

@@ -1,43 +1,191 @@
 // ==================== DASHBOARD ====================
-const renderDashboard = () => {
-  const wrap = el("div");
-  const biz = activeBiz();
+// The screen the app opens on. It answers three questions, in this order:
+// which business am I in, what can I make right now, and what needs my
+// attention. Everything shown is counted from this business's own records —
+// nothing is estimated.
 
-  // One card, not two: the business name heads the same card as its counts,
-  // and the counts stay side by side instead of stacking down the phone.
-  const overview = el("div", { class: "card" });
-  overview.appendChild(el("div", { class: "eyebrow" }, "Active business"));
-  overview.appendChild(el("h2", { class: "display-name", style: { margin: "6px 0 14px" } }, biz.name));
+// Is a quotation/PI past, or close to, its expiry date? Converted or cancelled
+// documents are settled and never need attention.
+const docExpiryState = (d) => {
+  if (!d.expiryDate || d.status === "Cancelled" || d.type === "PO") return null;
+  if (db.documents.some(x => x.fromDoc && x.fromDoc.id === d.id)) return null;
+  const days = Math.round((parseLocalDate(d.expiryDate) - parseLocalDate(today())) / 86400000);
+  if (days < 0) return { days, label: `expired ${-days} day${days === -1 ? "" : "s"} ago`, tone: "late" };
+  if (days <= 7) return { days, label: days === 0 ? "expires today" : `expires in ${days} day${days === 1 ? "" : "s"}`, tone: "soon" };
+  return null;
+};
+
+const renderDashboard = () => {
+  const wrap = el("div", { class: "dash" });
+  const biz = activeBiz();
+  const docs = bizDocs();
+  const cur = biz.currency || "NPR";
+
+  // ---- Business header ----------------------------------------------------
+  const hero = el("section", { class: "dash-hero", "aria-label": "Active business" });
+  const heroTop = el("div", { class: "dash-hero-top" });
+  const id = el("div", { class: "dash-id" });
+  if (biz.logo) id.appendChild(el("img", { class: "dash-logo", src: biz.logo, alt: "" }));
+  else id.appendChild(el("div", { class: "dash-logo dash-logo-text", "aria-hidden": "true" }, autoShortCode(biz.name).slice(0, 2)));
+  const idText = el("div", { style: { minWidth: "0" } });
+  idText.appendChild(el("div", { class: "dash-date" },
+    new Date().toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" })));
+  idText.appendChild(el("h2", { class: "dash-biz" }, biz.name));
+  const sub = [biz.address1, biz.pan ? "PAN " + biz.pan : ""].filter(Boolean).join(" · ");
+  if (sub) idText.appendChild(el("div", { class: "dash-sub" }, sub));
+  id.appendChild(idText);
+  heroTop.appendChild(id);
+  heroTop.appendChild(el("button", { class: "dash-settings", type: "button", onclick: () => { track("settings.opened"); openSettingsModal(); } },
+    "Business settings"));
+  hero.appendChild(heroTop);
+
+  const stats = el("div", { class: "dash-stats" });
   const stat = (label, val, tab) => {
-    const c = el("button", { class: "stat-tile", type: "button",
-      "aria-label": `${val} ${label} — open the ${label} tab`,
-      onclick: () => navigateTo(tab) });
-    c.appendChild(el("div", { class: "stat-num" }, String(val)));
-    c.appendChild(el("div", { class: "stat-label" }, label));
+    const c = el("button", { class: "dash-stat", type: "button",
+      "aria-label": `${val} ${label} — open ${label.toLowerCase()}`, onclick: () => navigateTo(tab) });
+    c.appendChild(el("span", { class: "dash-stat-num" }, String(val)));
+    c.appendChild(el("span", { class: "dash-stat-label" }, label));
     return c;
   };
-  const s = el("div", { class: "stat-row" });
-  s.appendChild(stat("Customers", bizCustomers().length, "customers"));
-  s.appendChild(stat("Products", bizProducts().length, "products"));
-  s.appendChild(stat("Documents", bizDocs().length, "documents"));
-  overview.appendChild(s);
-  wrap.appendChild(overview);
+  stats.appendChild(stat("Customers", bizCustomers().length, "customers"));
+  stats.appendChild(stat("Products", bizProducts().length, "products"));
+  stats.appendChild(stat("Documents", docs.length, "documents"));
+  hero.appendChild(stats);
+  wrap.appendChild(hero);
 
-  // Quick actions
-  const qa = el("div", { class: "card" });
-  qa.appendChild(el("h2", { class: "card-title" }, "Create a document"));
-  const row = el("div", { class: "row" });
-  row.appendChild(el("button", { class: "btn btn-primary btn-full", onclick: () => startNewDoc("PI") }, "+ New PI"));
-  row.appendChild(el("button", { class: "btn btn-secondary btn-full", onclick: () => startNewDoc("PO") }, "+ New PO"));
-  row.appendChild(el("button", { class: "btn btn-secondary btn-full", onclick: () => startNewDoc("QT") }, "+ New Quotation"));
-  qa.appendChild(row);
-  wrap.appendChild(qa);
+  // ---- Create -------------------------------------------------------------
+  const create = el("section", { class: "card", "aria-labelledby": "dash-create" });
+  create.appendChild(el("h2", { class: "card-title", id: "dash-create" }, "Create a document"));
+  const grid = el("div", { class: "dash-create-grid" });
+  [
+    ["PI", "Proforma invoice", "Quote to pay against"],
+    ["QT", "Quotation", "Valid for set days"],
+    ["INV", "Tax invoice", "With VAT"],
+    ["PO", "Purchase order", "To a supplier"],
+    ["DN", "Delivery note", "Prices hidden"],
+  ].forEach(([type, label, hint], i) => {
+    const b = el("button", { class: "dash-create" + (i === 0 ? " primary" : ""), type: "button", onclick: () => startNewDoc(type) });
+    b.appendChild(el("span", { class: "dash-create-art" }, icon3d(DOC_TYPE_ICON3D[type], 44)));
+    const t = el("span", { class: "dash-create-text" });
+    t.appendChild(el("span", { class: "dash-create-label" }, label));
+    t.appendChild(el("span", { class: "dash-create-hint" }, hint));
+    b.appendChild(t);
+    b.appendChild(el("span", { class: "dash-create-plus", "aria-hidden": "true" }, "+"));
+    grid.appendChild(b);
+  });
+  create.appendChild(grid);
+  wrap.appendChild(create);
 
-  // Recent docs
-  const recent = bizDocs().slice(-5).reverse();
-  if (recent.length > 0) {
-    const rc = el("div", { class: "card" });
-    rc.appendChild(el("h2", { class: "card-title" }, "Recent documents"));
+  // ---- Getting started (until the basics are in place) ---------------------
+  const steps = [
+    { done: !!biz.logo, label: "Add your logo", hint: "Printed at the top of every document", go: () => { settingsActiveKey = "branding"; openSettingsModal(); } },
+    { done: hasUsableBank(biz), label: "Add a bank account", hint: "Shows on documents with a payment QR", go: () => { settingsActiveKey = "banks"; openSettingsModal(); } },
+    { done: bizCustomers().length > 0, label: "Add your first customer", hint: "Or paste a whole list at once", go: () => openCustomerModal(null) },
+    { done: bizProducts().length > 0, label: "Add your first product", hint: "Description, unit and rate", go: () => openProductModal(null) },
+    { done: docs.length > 0, label: "Create your first document", hint: "A proforma invoice is a good start", go: () => startNewDoc("PI") },
+  ];
+  const doneCount = steps.filter(s => s.done).length;
+  if (doneCount < steps.length) {
+    const setup = el("section", { class: "card dash-setup", "aria-labelledby": "dash-setup" });
+    const head = el("div", { class: "dash-setup-head" });
+    head.appendChild(el("h2", { class: "card-title", id: "dash-setup", style: { margin: 0 } }, "Get set up"));
+    head.appendChild(el("span", { class: "dash-setup-count" }, `${doneCount} of ${steps.length} done`));
+    setup.appendChild(head);
+    const bar = el("div", { class: "dash-progress", role: "progressbar", "aria-valuemin": "0", "aria-valuemax": String(steps.length), "aria-valuenow": String(doneCount), "aria-label": "Setup progress" });
+    bar.appendChild(el("span", { style: { width: (doneCount / steps.length * 100) + "%" } }));
+    setup.appendChild(bar);
+    const list = el("ul", { class: "dash-checklist" });
+    steps.forEach(s => {
+      const li = el("li", { class: s.done ? "done" : "" });
+      const b = el("button", { type: "button", disabled: s.done, onclick: s.go });
+      b.appendChild(el("span", { class: "dash-check", "aria-hidden": "true" }, s.done ? "✓" : ""));
+      const t = el("span", { class: "dash-check-text" });
+      t.appendChild(el("span", { class: "dash-check-label" }, s.label + (s.done ? " — done" : "")));
+      if (!s.done) t.appendChild(el("span", { class: "dash-check-hint" }, s.hint));
+      b.appendChild(t);
+      li.appendChild(b);
+      list.appendChild(li);
+    });
+    setup.appendChild(list);
+    wrap.appendChild(setup);
+  }
+
+  // ---- Attention + this month (side by side on wide screens) --------------
+  const pair = el("div", { class: "dash-pair" });
+
+  const attention = el("section", { class: "card", "aria-labelledby": "dash-attn" });
+  attention.appendChild(el("h2", { class: "card-title", id: "dash-attn" }, "Needs attention"));
+  const expiring = docs.map(d => ({ d, x: docExpiryState(d) })).filter(r => r.x)
+    .sort((a, b) => a.x.days - b.x.days).slice(0, 5);
+  const drafts = docs.filter(d => d.status === "Draft");
+  if (!expiring.length && !drafts.length) {
+    attention.appendChild(el("p", { class: "dash-empty" }, docs.length
+      ? "Nothing waiting — no drafts, and no quotations or proformas about to expire."
+      : "Documents that are still drafts or about to expire will appear here."));
+  } else {
+    const ul = el("ul", { class: "dash-attn-list" });
+    expiring.forEach(({ d, x }) => {
+      const cust = db.customers.find(c => c.id === d.customerId);
+      const li = el("li");
+      const b = el("button", { type: "button", onclick: () => openDocPreview(d) });
+      b.appendChild(el("span", { class: "dash-attn-dot " + x.tone, "aria-hidden": "true" }));
+      const t = el("span", { class: "dash-attn-text" });
+      t.appendChild(el("span", { class: "dash-attn-title" }, `${DOC_TYPES[d.type].shortLabel} #${d.number}`));
+      t.appendChild(el("span", { class: "dash-attn-sub" }, `${cust ? cust.companyName : "—"} · ${x.label}`));
+      b.appendChild(t);
+      li.appendChild(b);
+      ul.appendChild(li);
+    });
+    if (drafts.length) {
+      const li = el("li");
+      const b = el("button", { type: "button", onclick: () => { docTypeFilter = "All"; navigateTo("documents"); } });
+      b.appendChild(el("span", { class: "dash-attn-dot draft", "aria-hidden": "true" }));
+      const t = el("span", { class: "dash-attn-text" });
+      t.appendChild(el("span", { class: "dash-attn-title" }, `${drafts.length} draft${drafts.length === 1 ? "" : "s"}`));
+      t.appendChild(el("span", { class: "dash-attn-sub" }, "Not yet marked as sent"));
+      b.appendChild(t);
+      li.appendChild(b);
+      ul.appendChild(li);
+    }
+    attention.appendChild(ul);
+  }
+  pair.appendChild(attention);
+
+  // This month, per document type. Kept per type on purpose: a quotation, the
+  // proforma it became and the final invoice are the same sale, so adding them
+  // together would count it three times.
+  const month = today().slice(0, 7);
+  const monthDocs = docs.filter(d => (d.date || "").slice(0, 7) === month && d.status !== "Cancelled");
+  const monthCard = el("section", { class: "card", "aria-labelledby": "dash-month" });
+  monthCard.appendChild(el("h2", { class: "card-title", id: "dash-month" },
+    "This month — " + new Date().toLocaleDateString(undefined, { month: "long" })));
+  if (!monthDocs.length) {
+    monthCard.appendChild(el("p", { class: "dash-empty" }, "No documents dated this month yet."));
+  } else {
+    const tbl = el("div", { class: "dash-month" });
+    ["INV", "PI", "QT", "PO", "DN"].forEach(t => {
+      const list = monthDocs.filter(d => d.type === t);
+      if (!list.length) return;
+      const row = el("div", { class: "dash-month-row" });
+      row.appendChild(el("span", { class: "dash-month-type" }, DOC_TYPES[t].label + (list.length > 1 ? "s" : "")));
+      row.appendChild(el("span", { class: "dash-month-n" }, String(list.length)));
+      row.appendChild(el("span", { class: "dash-month-v" }, t === "DN" ? "—" : `${cur} ${fmt(list.reduce((s, d) => s + (d.totals?.total || 0), 0))}`));
+      tbl.appendChild(row);
+    });
+    monthCard.appendChild(tbl);
+    monthCard.appendChild(el("p", { class: "dash-note" }, "Cancelled documents are left out. Each type is totalled on its own, so a quotation and the invoice it became are not counted twice."));
+  }
+  pair.appendChild(monthCard);
+  if (docs.length || doneCount === steps.length) wrap.appendChild(pair);
+
+  // ---- Recent -------------------------------------------------------------
+  const recent = docs.slice(-6).reverse();
+  if (recent.length) {
+    const rc = el("section", { class: "card", "aria-labelledby": "dash-recent" });
+    const head = el("div", { class: "dash-section-head" });
+    head.appendChild(el("h2", { class: "card-title", id: "dash-recent", style: { margin: 0 } }, "Recent documents"));
+    head.appendChild(el("button", { class: "dash-link", type: "button", onclick: () => navigateTo("documents") }, "See all →"));
+    rc.appendChild(head);
     recent.forEach(d => rc.appendChild(renderDocListItem(d)));
     wrap.appendChild(rc);
   }

@@ -77,9 +77,9 @@ const renderRecovery = (err) => {
   box.appendChild(el("button", { class: "btn btn-primary btn-full", style: { marginBottom: "8px" },
     onclick: () => location.reload() }, "Reload the app"));
   box.appendChild(el("button", { class: "btn btn-secondary btn-full", style: { marginBottom: "8px" },
-    onclick: exportBackup }, "\u{1F4E5} Download a backup of my data"));
+    onclick: exportBackup }, ic("download", "Download a backup of my data")));
   box.appendChild(el("button", { class: "btn btn-secondary btn-full", style: { marginBottom: "8px" },
-    onclick: importBackup }, "\u{1F4E4} Restore from a backup file"));
+    onclick: importBackup }, ic("upload", "Restore from a backup file")));
   box.appendChild(el("div", { style: { fontSize: "11px", color: "var(--muted)", marginTop: "12px", wordBreak: "break-word" } },
     "Technical detail: " + (err && err.message ? err.message : String(err))));
   root.appendChild(box);

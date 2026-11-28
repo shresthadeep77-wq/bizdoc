@@ -42,12 +42,15 @@ const gdriveAuth = () => loadGoogleSignIn().then(() => new Promise((resolve, rej
 const gdriveFindFile = async (token) => {
   const q = encodeURIComponent(`name='${GDRIVE_FILENAME}' and trashed=false`);
   const res = await fetch(`https://www.googleapis.com/drive/v3/files?q=${q}&spaces=drive&fields=files(id,name)`, { headers: { Authorization: "Bearer " + token } });
+  // A failed lookup must not read as "no backup yet": that path would upload a
+  // second file, or tell the user there is nothing to restore.
+  if (!res.ok) throw new Error("Couldn't reach Google Drive (" + res.status + ")");
   const data = await res.json();
   return (data.files && data.files[0] && data.files[0].id) || null;
 };
 
 const gdriveBackup = async (btn) => {
-  const orig = btn ? btn.textContent : null;
+  const orig = btn ? btn.innerHTML : null;
   if (btn) { btn.disabled = true; btn.textContent = "Connecting…"; }
   try {
     const token = await gdriveAuth();
@@ -74,12 +77,12 @@ const gdriveBackup = async (btn) => {
     track("drive.failed", { op: "backup" });
     toast(e.message || "Drive backup failed", "err", 5000);
   } finally {
-    if (btn) { btn.disabled = false; btn.textContent = orig; }
+    if (btn) { btn.disabled = false; btn.innerHTML = orig; }
   }
 };
 
 const gdriveRestore = async (btn) => {
-  const orig = btn ? btn.textContent : null;
+  const orig = btn ? btn.innerHTML : null;
   if (btn) { btn.disabled = true; btn.textContent = "Connecting…"; }
   try {
     const token = await gdriveAuth();
@@ -99,6 +102,6 @@ const gdriveRestore = async (btn) => {
     track("drive.failed", { op: "restore" });
     toast(e.message || "Drive restore failed", "err", 5000);
   } finally {
-    if (btn) { btn.disabled = false; btn.textContent = orig; }
+    if (btn) { btn.disabled = false; btn.innerHTML = orig; }
   }
 };

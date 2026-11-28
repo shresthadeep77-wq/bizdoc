@@ -14,6 +14,13 @@ const openAddCategoryModal = (parentPath) => {
   }
   wrap.appendChild(inputField("Category name *", "name", state, { placeholder: "e.g. Fittings" }));
 
+  // VAT for the new category, starting from what it would inherit.
+  const inheritedTax = categoryTaxFor(activeBiz(), parentPath);
+  const taxState = { rate: inheritedTax.rate, includesVat: inheritedTax.includesVat };
+  wrap.appendChild(el("div", { style: { fontWeight: 600, fontSize: "12.5px", margin: "12px 0 4px" } }, "VAT"));
+  const taxFields = categoryTaxFields(taxState);
+  wrap.appendChild(taxFields.el);
+
   // Candidates: products already at the parent level (so nesting makes sense).
   const candidates = bizProducts().filter(p => {
     const pp = productPath(p);
@@ -49,6 +56,8 @@ const openAddCategoryModal = (parentPath) => {
     if ((n.children || []).some(c => c.name.toLowerCase() === name.toLowerCase())) {
       toast("That category already exists here", "err"); return;
     }
+    const tax = taxFields.validate();
+    if (!tax) return;
     if (state.picked.size === 0) {
       // Nothing to assign — the category can't exist on its own, so say so.
       toast("Select at least one product, or add the category from a product's form", "err");
@@ -60,6 +69,13 @@ const openAddCategoryModal = (parentPath) => {
       p[keyFor(depth)] = name;
     });
     const moved = targets.length;
+    // Only stored when it differs from what the level would inherit, so a
+    // later change higher up still flows down to it.
+    if (tax.rate !== inheritedTax.rate || tax.includesVat !== inheritedTax.includesVat) {
+      const biz = activeBiz();
+      if (!biz.categoryTax || typeof biz.categoryTax !== "object") biz.categoryTax = {};
+      biz.categoryTax[pathKey([...parentPath, name])] = tax;
+    }
     saveDB(); closeModal();
     prodView.path = [...parentPath, name];
     render();
@@ -95,6 +111,7 @@ const openRenameCategoryModal = (path) => {
       if (!path.every((s, i) => pp[i] === s)) return;
       p[keyFor(depth)] = name; n++;
     });
+    rekeyCategorySettings(activeBiz(), path, [...path.slice(0, depth), name]);
     saveDB(); closeModal();
     prodView.path = [...path.slice(0, depth), name];
     render();
@@ -132,12 +149,12 @@ const productBulkActions = () => [
       saveDB(); bulkSel.ids.clear(); render();
       toast(`Moved ${targets.length} to ${pathKey(path)}`);
     });
-  }}, "\u{1F4E6} Move to…"),
+  }}, ic("box", "Move to…")),
   el("button", { class: "btn btn-secondary bulk-mini", onclick: () => {
     const ids = [...bulkSel.ids];
     if (!ids.length) { toast("Nothing selected", "err"); return; }
     shareText(db.products.filter(p => ids.includes(p.id)).map(productToLine).join("\n"), "Products");
-  }}, "\u{1F4E4} Share"),
+  }}, ic("share", "Share")),
 ];
 
 // Move existing products into the category you're viewing.
@@ -146,7 +163,7 @@ const openMoveProductsModal = (targetPath) => {
   const wrap = el("div");
   wrap.appendChild(el("div", { style: { fontSize: "12px", color: "var(--muted)", marginBottom: "8px" } },
     `Products you tick will be moved into: ${pathKey(targetPath) || "Uncategorized"}`));
-  const search = el("input", { placeholder: "🔍 Filter products...", style: { marginBottom: "8px" } });
+  const search = el("input", { type: "search", "aria-label": "Filter products", placeholder: "Filter products…", style: { marginBottom: "8px" } });
   wrap.appendChild(search);
   const selectAllRow = el("div", { style: { marginBottom: "8px" } });
   wrap.appendChild(selectAllRow);
@@ -211,3 +228,126 @@ const openMoveProductsModal = (targetPath) => {
   wrap.appendChild(bar);
   openModal("Move products", wrap);
 };
+
+// ---- Category VAT settings ----
+// Every product takes its VAT from its category: a tax rate, and whether the
+// prices entered under it already include VAT. A level inherits from the one
+// above it unless it sets its own; the top level ("All categories") sets the
+// default for everything, starting from the business tax rate in Settings.
+// Changing these affects new lines only — a saved document keeps the VAT
+// snapshot it was created with.
+
+// The two fields, reused by the category VAT editor and "New category".
+// `state` holds { rate, includesVat }; returns the element and a validator.
+const categoryTaxFields = (state) => {
+  const box = el("div");
+  const rateField = el("div", { class: "field" });
+  const rateId = nextFieldId("taxrate");
+  rateField.appendChild(el("label", { for: rateId }, "Taxable rate %"));
+  const rateInp = el("input", { id: rateId, type: "number", inputmode: "decimal", min: "0", max: "100", step: "0.01",
+    value: state.rate, oninput: (e) => { state.rate = e.target.value; err.textContent = ""; } });
+  rateField.appendChild(rateInp);
+  const err = el("div", { class: "field-error", role: "alert" });
+  rateField.appendChild(err);
+  box.appendChild(rateField);
+  box.appendChild(checkboxField("Prices entered under this category include VAT", "includesVat", state));
+  box.appendChild(el("div", { style: { fontSize: "11.5px", color: "var(--muted)", margin: "4px 0 6px", lineHeight: "1.45" } },
+    "Ticked: a price of 100 at 13% prints a unit rate of 88.50, and the 11.50 VAT is added back in the summary. " +
+    "Unticked: the unit rate is the price as entered, and VAT is added on top."));
+  const validate = () => {
+    const n = validTaxRate(state.rate);
+    if (n === null) { err.textContent = "Enter a rate from 0 to 100."; rateInp.focus(); return null; }
+    return { rate: n, includesVat: !!state.includesVat };
+  };
+  return { el: box, validate };
+};
+
+// Move per-category settings when a category is renamed, so its VAT and units
+// travel with it instead of silently falling back to the parent's.
+const rekeyCategorySettings = (biz, oldPath, newPath) => {
+  const oldKey = pathKey(oldPath), newKey = pathKey(newPath);
+  if (oldKey === newKey) return;
+  ["categoryTax", "categoryUnits"].forEach(field => {
+    const map = biz[field];
+    if (!map || typeof map !== "object") return;
+    Object.keys(map).forEach(k => {
+      if (k !== oldKey && !k.startsWith(oldKey + " › ")) return;
+      const moved = newKey + k.slice(oldKey.length);
+      // Renaming onto an existing category merges; that category's own
+      // settings win over the ones being merged in.
+      if (!(moved in map)) map[moved] = map[k];
+      delete map[k];
+    });
+  });
+};
+
+const openCategoryTaxModal = (path) => {
+  const biz = activeBiz();
+  if (!biz.categoryTax || typeof biz.categoryTax !== "object") biz.categoryTax = {};
+  const key = pathKey(path);
+  const own = biz.categoryTax[key];
+  const parent = path.length ? categoryTaxFor(biz, path.slice(0, -1)) : businessTaxDefault(biz);
+  const current = categoryTaxFor(biz, path);
+  const state = { rate: current.rate, includesVat: current.includesVat };
+  const wrap = el("div");
+  const where = path.length ? pathKey(path) : "All categories";
+  wrap.appendChild(el("div", { style: { fontSize: "12.5px", color: "var(--muted)", marginBottom: "10px", lineHeight: "1.45" } },
+    path.length
+      ? `Applies to every product in ${where} and its sub-categories, unless a sub-category sets its own.`
+      : "The default for every category that doesn't set its own, and for products with no category."));
+  wrap.appendChild(el("div", { class: "vat-inherit-line" }, own
+    ? "✓ Set at this level"
+    : `Currently inherited: ${parent.rate}%${parent.includesVat ? ", prices include VAT" : ", prices exclude VAT"}`
+      + (path.length ? "" : " (business tax rate in Settings)")));
+  const fields = categoryTaxFields(state);
+  wrap.appendChild(fields.el);
+
+  // Products whose own old settings disagreed with the rest of their category
+  // when VAT moved to categories. They keep their earlier treatment until
+  // resolved here.
+  const inScope = bizProducts().filter(p => p.taxOverride && productPath(p).length >= path.length
+    && path.every((s, i) => productPath(p)[i] === s));
+  if (inScope.length) {
+    const warn = el("div", { class: "vat-conflict" });
+    warn.appendChild(el("div", { style: { fontWeight: 700, marginBottom: "4px" } },
+      `${inScope.length} product${inScope.length === 1 ? "" : "s"} here still use their own earlier VAT setting`));
+    warn.appendChild(el("div", { style: { marginBottom: "6px" } },
+      "When VAT moved to categories, products in the same category had different settings, so none were overwritten. " +
+      "Check them, then make them follow their category:"));
+    const ul = el("ul", { style: { margin: "0 0 8px 18px" } });
+    inScope.slice(0, 8).forEach(p => ul.appendChild(el("li", {},
+      `${p.description} — ${p.taxOverride.rate}%${p.taxOverride.includesVat ? ", price includes VAT" : ""} (${pathKey(productPath(p)) || "no category"})`)));
+    if (inScope.length > 8) ul.appendChild(el("li", {}, `…and ${inScope.length - 8} more`));
+    warn.appendChild(ul);
+    warn.appendChild(el("button", { class: "btn btn-secondary", type: "button", onclick: (e) => {
+      inScope.forEach(p => { delete p.taxOverride; });
+      saveDB();
+      e.currentTarget.textContent = "✓ They now follow their category";
+      e.currentTarget.disabled = true;
+      toast(`${inScope.length} product${inScope.length === 1 ? "" : "s"} now use their category's VAT`);
+    } }, "Make them follow their category"));
+    wrap.appendChild(warn);
+  }
+
+  const bar = el("div", { class: "action-bar" });
+  bar.appendChild(el("button", { class: "btn btn-secondary", onclick: closeModal }, "Cancel"));
+  if (own) {
+    bar.appendChild(el("button", { class: "btn btn-secondary", onclick: () => {
+      delete biz.categoryTax[key];
+      saveDB(); closeModal(); render();
+      toast(`${where} now inherits ${parent.rate}%`);
+    } }, "Inherit instead"));
+  }
+  bar.appendChild(el("button", { class: "btn btn-primary", onclick: () => {
+    const v = fields.validate();
+    if (!v) return;
+    biz.categoryTax[key] = v;
+    saveDB(); closeModal(); render();
+    toast(`VAT for ${where}: ${v.rate}%${v.includesVat ? ", prices include VAT" : ""}. Existing documents are unchanged.`, "ok", 4500);
+  } }, "Save"));
+  wrap.appendChild(bar);
+  openModal(path.length ? `VAT — ${path[path.length - 1]}` : "Default VAT", wrap);
+};
+
+// One-line summary for a category card / product form.
+const describeTax = (t) => `${t.rate}% VAT${t.rate ? (t.includesVat ? " · prices incl. VAT" : " · prices excl. VAT") : ""}`;

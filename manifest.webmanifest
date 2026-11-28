@@ -5,7 +5,7 @@
   "description": "Create proforma invoices, purchase orders, quotations, tax invoices and delivery notes offline. No account, no server — everything stays in your browser.",
   "lang": "en",
   "dir": "ltr",
-  "start_url": "./",
+  "start_url": "./app/",
   "scope": "./",
   "display": "standalone",
   "orientation": "any",
@@ -19,8 +19,8 @@
     { "src": "./icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
   ],
   "shortcuts": [
-    { "name": "Documents", "url": "./#/documents" },
-    { "name": "Customers", "url": "./#/customers" },
-    { "name": "Products", "url": "./#/products" }
+    { "name": "Documents", "url": "./app/#/documents" },
+    { "name": "Customers", "url": "./app/#/customers" },
+    { "name": "Products", "url": "./app/#/products" }
   ]
 }

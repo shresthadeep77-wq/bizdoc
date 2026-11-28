@@ -25,7 +25,13 @@ const openModal = (title, contentEl, opts = {}) => {
   // per modal) — nested modals (e.g. "add customer" opened from inside the
   // doc builder) share it. The phone's back button then closes the chain
   // instead of leaving the app.
-  if (modalStack.length === 0 && !modalHistoryPushed) {
+  //
+  // Not while our own history.back() is still in flight (closing one modal
+  // and opening the next in the same tick — Save & Preview does exactly
+  // that). Pushing now would let that pending back eat the new entry, and the
+  // next close would then step the browser out of the app. The popstate
+  // handler re-reserves the entry once the back has landed.
+  if (modalStack.length === 0 && !modalHistoryPushed && !unwindingModalHistory) {
     history.pushState({ ppmModal: true }, "");
     modalHistoryPushed = true;
   }
@@ -101,7 +107,15 @@ const closeModal = () => {
 // navigating the browser away from the app. If nothing is open, this is just
 // the reserved entry being consumed by a real "leave the app" navigation.
 window.addEventListener("popstate", () => {
-  if (unwindingModalHistory) { unwindingModalHistory = false; return; }
+  if (unwindingModalHistory) {
+    unwindingModalHistory = false;
+    // A modal opened while we were rewinding: reserve its entry now.
+    if (modalStack.length && !modalHistoryPushed) {
+      history.pushState({ ppmModal: true }, "");
+      modalHistoryPushed = true;
+    }
+    return;
+  }
   modalHistoryPushed = false;
   if (modalStack.length) {
     modalStack = [];
@@ -214,7 +228,7 @@ const openCustomerModal = (existing, onCreated, onSaved) => {
       const pctGroup = el("div", { class: "pct-group" }, [pctInp, el("span", {}, "%")]);
       subRow.appendChild(pctGroup);
       subRow.appendChild(el("button", { class: "btn-icon danger", title: "Remove",
-        onclick: () => { data.discountRules.splice(i, 1); drawRules(); } }, "🗑"));
+        onclick: () => { data.discountRules.splice(i, 1); drawRules(); } }, ic("trash")));
       row.appendChild(subRow);
       rulesList.appendChild(row);
     });
@@ -257,26 +271,13 @@ const openCustomerModal = (existing, onCreated, onSaved) => {
 // Recompute totals for an already-saved document (used when bulk-updating a
 // product's rate across past documents). Mirrors recomputeTotals(), which
 // only works on the in-progress docBuilder.
-const recomputeDocTotalsFor = (d) => {
-  const t = d.totals || (d.totals = {});
-  const lis = d.lineItems || [];
-  t.subtotal = lis.reduce((s, li) => s + (li.qty * li.rate), 0);
-  t.discountGiven = lis.reduce((s, li) => {
-    const list = Number(li.listRate);
-    if (!list && list !== 0) return s;
-    return s + (li.qty * Math.max(0, list - li.rate));
-  }, 0);
-  t.taxable = lis.filter(li => li.taxable).reduce((s, li) => s + (li.qty * li.rate), 0);
-  t.tax = t.taxable * ((t.taxRate || 0) / 100);
-  t.total = t.subtotal + t.tax + Number(t.delivery || 0) + Number(t.freight || 0) + Number(t.insurance || 0)
-    + Number(t.legal || 0) + Number(t.inspection || 0) + Number(t.other1 || 0) + Number(t.other2 || 0);
-};
+const recomputeDocTotalsFor = (d) => computeDocTotals(d);
 
 // After a product's rate is edited, offer to push the new rate into every
 // past document that still uses this product — instead of leaving old PI/PO
 // documents quoting the stale rate.
 const offerRateUpdate = (product, oldRate, newRate) => {
-  const affected = bizDocs().filter(d => (d.lineItems || []).some(li => li.productId === product.id));
+  const affected = bizDocs().filter(d => (d.lineItems || []).some(li => lineUsesProduct(li, product)));
   if (!affected.length) return;
   const cur = activeBiz()?.currency || "NPR";
   const wrap = el("div");
@@ -285,7 +286,7 @@ const offerRateUpdate = (product, oldRate, newRate) => {
   const list = el("div", { style: { maxHeight: "280px", overflowY: "auto", marginBottom: "12px", border: "1px solid var(--border)", borderRadius: "8px" } });
   const rows = [];
   affected.forEach(d => {
-    const lineCount = d.lineItems.filter(li => li.productId === product.id).length;
+    const lineCount = d.lineItems.filter(li => lineUsesProduct(li, product)).length;
     const row = el("label", { style: { display: "flex", alignItems: "center", gap: "10px", padding: "8px 10px", borderBottom: "1px solid var(--border)", cursor: "pointer" } });
     const cb = el("input", { type: "checkbox", checked: d.status !== "Cancelled" });
     rows.push({ cb, doc: d });
@@ -300,7 +301,23 @@ const offerRateUpdate = (product, oldRate, newRate) => {
   wrap.appendChild(el("button", { class: "btn btn-primary btn-full", onclick: async (e) => {
     const picked = rows.filter(({ cb }) => cb.checked);
     await runBulk(e.currentTarget, "Updating", picked, ({ doc }) => {
-      doc.lineItems.forEach(li => { if (li.productId === product.id) { li.rate = newRate; li.listRate = newRate; } });
+      doc.lineItems.forEach(li => {
+        if (!lineUsesProduct(li, product)) return;
+        // New list price, re-cut at the discount this line already carries —
+        // the customer's rate-card discount must survive a list-price change.
+        li.productId = product.id;
+        if (isCalcV2(doc)) {
+          // New price, same VAT snapshot and same discount — the engine
+          // re-derives the unit rate and the discounted rate from it.
+          li.enteredPrice = newRate;
+          li.manualRate = false;
+          return;
+        }
+        li.listRate = newRate;
+        const pct = clampPct(li.discountPct);
+        li.rate = pct ? +(newRate * (1 - pct / 100)).toFixed(2) : newRate;
+        li.manualRate = false;
+      });
       recomputeDocTotalsFor(doc);
     });
     const updated = picked.length;
@@ -316,7 +333,7 @@ const offerRateUpdate = (product, oldRate, newRate) => {
 const openProductModal = (existing) => {
   const data = existing ? { ...existing } : {
     partNumber: "", description: "", unit: "pcs", rate: 0, weight: 0,
-    taxable: true, rateIncludesVat: false, hsn: "", notes: "", businessId: db.activeBusinessId,
+    hsn: "", notes: "", businessId: db.activeBusinessId,
     category: "", subCategory1: "", subCategory2: "", subCategory3: "",
     packQty: 0, packUnit: "box", rateBasis: "pcs", kgRate: 0
   };
@@ -404,7 +421,7 @@ const openProductModal = (existing) => {
       pricingFields.appendChild(inputField("HSN Code", "hsn", data));
     } else {
       const row = el("div", { class: "row" });
-      row.appendChild(inputField("Rate (per pcs) *", "rate", data, { type: "number" }));
+      row.appendChild(inputField("Selling price (per pcs) *", "rate", data, { type: "number" }));
       row.appendChild(inputField("Weight (kg per unit)", "weight", data, { type: "number", hint: "Used to auto-calc gross weight on docs" }));
       row.appendChild(inputField("HSN Code", "hsn", data));
       pricingFields.appendChild(row);
@@ -412,16 +429,19 @@ const openProductModal = (existing) => {
   };
   drawPricingFields();
   wrap.appendChild(pricingBox);
-  const vatIncF = checkboxField("Rate includes VAT", "rateIncludesVat", data);
-  const syncVatInc = () => {
-    const cb = vatIncF.querySelector("input");
-    cb.disabled = !data.taxable;
-    vatIncF.style.opacity = data.taxable ? "1" : ".45";
-    if (!data.taxable) { data.rateIncludesVat = false; cb.checked = false; }
+  // VAT is no longer set per product: it comes from the category, and this
+  // line says what that is as the category fields change.
+  const vatLine = el("div", { class: "vat-here", style: { marginTop: "10px" } });
+  const drawVatLine = () => {
+    const biz = activeBiz();
+    const t = productTaxFor(biz, data);
+    vatLine.textContent = t.source === "product"
+      ? `VAT: ${describeTax(t)} — this product's own earlier setting. Resolve it under Products → ${pathKey(productPath(data)) || "All categories"} → VAT.`
+      : `VAT: ${describeTax(t)} — from ${t.source === "business" ? "the business tax rate in Settings" : t.key ? "the category " + t.key : "Default VAT (All categories)"}. Change it there.`;
   };
-  wrap.appendChild(checkboxField("Taxable", "taxable", data, syncVatInc));
-  wrap.appendChild(vatIncF);
-  syncVatInc();
+  drawVatLine();
+  wrap.addEventListener("input", drawVatLine);
+  wrap.appendChild(vatLine);
 
   // Auto-apply the category's saved default rate basis for brand-new products
   // once a category is chosen (never overrides a value the user already touched).
@@ -489,7 +509,7 @@ const openProductModal = (existing) => {
 const openBulkProductModal = () => {
   const wrap = el("div");
   wrap.appendChild(el("div", { style: { fontSize: "13px", color: "var(--muted)", marginBottom: "10px" } },
-    "One product per line, comma-separated: Description, Unit, Rate, Category, Part No, HSN, Weight, Taxable(yes/no), Notes. Only Description is required; the rest are optional."));
+    "One product per line, comma-separated: Description, Unit, Price, Category, Part No, HSN, Weight, (VAT — ignored, set on the category), Notes. Only Description is required; the rest are optional."));
   const ta = el("textarea", { rows: 10, placeholder: "4 inch PVC pipe, m, 350, PVC, P-01, 3917, 1.2, yes, Class B\n1/2 inch CPVC elbow, pcs, 45, CPVC" });
   wrap.appendChild(ta);
   wrap.appendChild(el("button", { class: "btn btn-primary btn-full", style: { marginTop: "12px" }, onclick: async (e) => {
@@ -503,7 +523,7 @@ const openBulkProductModal = () => {
       db.products.push({
         id: uid("prod"), businessId: db.activeBusinessId,
         partNumber, description, unit: unit || "pcs", rate: parseFloat(rate) || 0, weight: parseFloat(weight) || 0,
-        taxable: !/^(no|n|false|0)$/i.test(taxable), hsn, notes, category, subCategory1: "", subCategory2: "", subCategory3: ""
+        hsn, notes, category, subCategory1: "", subCategory2: "", subCategory3: ""
       });
       added++;
     });

@@ -16,12 +16,14 @@
     // one, so pointing this at icon.svg only ever added a second, useless link.
     const link = document.createElement("link");
     link.rel = "manifest";
-    link.href = "manifest.webmanifest";
+    link.href = "../manifest.webmanifest";
     document.head.appendChild(link);
 
     if ("serviceWorker" in navigator) {
       window.addEventListener("load", () => {
-        navigator.serviceWorker.register("sw.js").catch((e) => {
+        // The worker lives at the site root so its scope covers the landing
+        // page and the guides as well as /app/.
+        navigator.serviceWorker.register("../sw.js").catch((e) => {
           console.warn("Offline mode unavailable:", e.message);
         });
       });

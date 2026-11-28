@@ -32,8 +32,8 @@ const ensurePdfLibs = async () => {
       // html2canvas first: jsPDF is the larger file, and starting it second
       // still overlaps both downloads because async=false only orders execution.
       await Promise.all([
-        loadScriptOnce("lib/html2canvas.js"),
-        loadScriptOnce("lib/jspdf.js"),
+        loadScriptOnce("../lib/html2canvas.js"),
+        loadScriptOnce("../lib/jspdf.js"),
       ]);
       if (!pdfLibsReady()) throw new Error("PDF libraries loaded but did not register");
     })();

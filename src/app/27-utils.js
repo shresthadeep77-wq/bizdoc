@@ -3,7 +3,8 @@
 // the empty screen offers the obvious next step instead of being a dead end.
 const emptyState = (icon, title, sub, action) => {
   const e = el("div", { class: "empty" });
-  e.appendChild(el("div", { class: "empty-icon" }, icon));
+  // A 3D icon by name (09b-icons-3d.js), or any node/text given directly.
+  e.appendChild(el("div", { class: "empty-icon" }, typeof icon === "string" && ICONS_3D[icon] ? icon3d(icon, 88) : icon));
   e.appendChild(el("div", { class: "empty-title" }, title));
   e.appendChild(el("div", { class: "empty-sub" }, sub));
   if (action) {

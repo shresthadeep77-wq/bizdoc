@@ -5,8 +5,10 @@
 //
 // Strategy: network-first for pages, so a new deploy is picked up on the next
 // online visit; cache-first for everything else.
-const CACHE = "pipo-v4";
-const APP = "./";
+const CACHE = "pipo-v6"; // v6: new logo and icons — bump whenever a cached asset changes
+// The app moved to /app/; the root is now the public landing page.
+const APP = "./app/";
+const HOME = "./";
 
 // Fetched during install so the first offline visit already has them. The two
 // PDF libraries are the important ones: they are no longer inlined in
@@ -14,6 +16,7 @@ const APP = "./";
 // tried it offline. The guide pages are small and cheap to keep.
 const PRECACHE = [
   "./",
+  "./app/",
   "./lib/html2canvas.js",
   "./lib/jspdf.js",
   "./assets/icon-192.png",
@@ -62,7 +65,12 @@ self.addEventListener("fetch", (e) => {
           if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(req, copy)); }
           return res;
         })
-        .catch(() => caches.match(req).then(hit => hit || caches.match(APP)))
+        .catch(() => caches.match(req).then(hit => {
+          if (hit) return hit;
+          // Offline and never visited: anything under /app/ gets the app,
+          // everything else the landing page.
+          return new URL(req.url).pathname.includes("/app/") ? caches.match(APP) : (caches.match(HOME).then(h => h || caches.match(APP)));
+        }))
     );
     return;
   }
