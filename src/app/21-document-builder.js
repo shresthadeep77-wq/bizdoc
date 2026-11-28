@@ -311,7 +311,7 @@ const openDocBuilder = () => {
   // Shipping details — available for every document type.
   let grossInp = null;
   {
-    const shipCard = el("div", { class: "card", style: { padding: "12px", marginBottom: "12px", background: "#f9fafb" } });
+    const shipCard = el("div", { class: "card", style: { padding: "12px", marginBottom: "12px", background: "var(--surface-2)" } });
     shipCard.appendChild(el("div", { style: { fontWeight: 600, marginBottom: 8 } }, "Shipping details"));
     shipCard.appendChild(inputField("Delivery location / site (optional)", "deliveryLocation", docBuilder.shipping, { placeholder: "e.g. Construction site, Sudal-9, Bhaktapur" }));
     shipCard.appendChild(el("div", { class: "row" }, [
@@ -1011,7 +1011,7 @@ const openDocBuilder = () => {
   wrap = steps.details;
 
   // Export block toggle
-  const expWrap = el("div", { class: "card", style: { padding: "12px", background: "#f9fafb" } });
+  const expWrap = el("div", { class: "card", style: { padding: "12px", background: "var(--surface-2)" } });
   expWrap.appendChild(checkboxField("Show Export Details (Country of Origin, Ports, EXIM)", "showExport", docBuilder, () => {
     expWrap.querySelectorAll(".export-fields").forEach(x => x.style.display = docBuilder.showExport ? "" : "none");
   }));
@@ -1028,7 +1028,7 @@ const openDocBuilder = () => {
   // Terms of Sale — toggle + editable text (defaults to on).
   if (docBuilder.showTerms === undefined) docBuilder.showTerms = true;
   if (!docBuilder.terms) docBuilder.terms = defaultTermsFor(activeBiz());
-  const termsWrap = el("div", { class: "card", style: { padding: "12px", background: "#f9fafb" } });
+  const termsWrap = el("div", { class: "card", style: { padding: "12px", background: "var(--surface-2)" } });
   termsWrap.appendChild(checkboxField("Show Terms of Sale & other comments", "showTerms", docBuilder, () => {
     termsBody.style.display = docBuilder.showTerms ? "" : "none";
   }));
@@ -1058,7 +1058,7 @@ const openDocBuilder = () => {
   const banks = Array.isArray(activeBiz().banks) ? activeBiz().banks.filter(b => b.bankName || b.accountNumber) : [];
   if (docBuilder.showBanks === undefined) docBuilder.showBanks = hasUsableBank(activeBiz());
   if (docBuilder.bankId === undefined || docBuilder.bankId === null) docBuilder.bankId = activeBiz().defaultBankId || "";
-  const bankWrap = el("div", { class: "card", style: { padding: "12px", background: "#f9fafb" } });
+  const bankWrap = el("div", { class: "card", style: { padding: "12px", background: "var(--surface-2)" } });
   bankWrap.appendChild(checkboxField("Show banking details", "showBanks", docBuilder, () => {
     bankBody.style.display = docBuilder.showBanks ? "" : "none";
   }));
@@ -1191,5 +1191,5 @@ const openDocBuilder = () => {
   docBuilder._onTotals = refreshFooter;
   goStep("party");
 
-  openModal(`${docBuilder._editing ? "Edit" : "New"} ${DOC_TYPES[docBuilder.type].label}`, shell, { wide: true });
+  openModal(`${docBuilder._editing ? "Edit" : "New"} ${DOC_TYPES[docBuilder.type].label}`, shell, { page: true, wide: true });
 };

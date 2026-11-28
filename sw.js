@@ -5,7 +5,7 @@
 //
 // Strategy: network-first for pages, so a new deploy is picked up on the next
 // online visit; cache-first for everything else.
-const CACHE = "pipo-v6"; // v6: new logo and icons — bump whenever a cached asset changes
+const CACHE = "pipo-v9"; // v9: dark mode, IndexedDB storage — bump whenever a cached asset changes
 // The app moved to /app/; the root is now the public landing page.
 const APP = "./app/";
 const HOME = "./";
@@ -29,6 +29,7 @@ const PRECACHE = [
   "./products/",
   "./offline/",
   "./privacy/",
+  "./blog/",
 ];
 
 self.addEventListener("install", (e) => {

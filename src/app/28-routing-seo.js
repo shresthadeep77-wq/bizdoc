@@ -44,6 +44,14 @@ const ROUTES = {
     crumb: "Documents",
     guide: "documents/",
   },
+  reports: {
+    hash: "#/reports",
+    h1: "Reports",
+    lede: "Sales, VAT, customers and products, counted from your tax invoices.",
+    title: "Reports — PI & PO Maker",
+    description: "Sales, VAT collected, top customers, best-selling products and open quotations for your business.",
+    crumb: "Reports",
+  },
 };
 
 // The title and description the page was served with. Restored whenever the
@@ -145,6 +153,8 @@ const navigateTo = (tab) => {
   bulkSel.kind = null;
   bulkSel.ids.clear();
   if (location.hash !== r.hash) location.hash = r.hash;
+  enterSection();
+  _scrollToTop = true; // a new section starts at the top
   render();
 };
 
@@ -156,6 +166,8 @@ window.addEventListener("hashchange", () => {
   currentTab = tab;
   bulkSel.kind = null;
   bulkSel.ids.clear();
+  enterSection();
+  _scrollToTop = true;
   render();
 });
 

@@ -37,6 +37,19 @@ const site = JSON.parse(readSite("pages.json"));
 const { origin, base, pages } = site;
 const absolute = (slug) => origin + base + slug;
 
+// The blog: src/site/blog/posts.json lists the posts (newest first after
+// sorting), and each post's text is src/site/blog/<slug>.html. Adding a post is
+// one entry plus one file; the index, the post pages, the home page's "From the
+// blog", the sitemap, llms.txt and the RSS feed all follow from the list.
+const posts = JSON.parse(fs.readFileSync(path.join(SITE, "blog", "posts.json"), "utf8"))
+  .slice().sort((a, b) => (b.date || "").localeCompare(a.date || ""));
+const postBody = (post) => fs.readFileSync(path.join(SITE, "blog", post.slug + ".html"), "utf8");
+const readMinutes = (html) => Math.max(1, Math.round(html.replace(/<[^>]+>/g, " ").split(/\s+/).filter(Boolean).length / 200));
+const longDate = (iso) => {
+  const [y, m, d] = iso.split("-").map(Number);
+  return `${d} ${["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"][m - 1]} ${y}`;
+};
+
 /* -- shared bits ---------------------------------------------------------- */
 
 // jsPDF ships with a //# sourceMappingURL comment pointing at a .map file we do
@@ -239,7 +252,7 @@ const contentPages = () => pages.filter((p) => !p.app);
 // keep working whatever the site is hosted under. 404.html is the exception:
 // it is served for a missing path at any depth, so nothing relative would
 // resolve and it has to use the absolute base.
-const rootFor = (page) => (page.absoluteRoot ? base : page.home ? "./" : "../");
+const rootFor = (page) => (page.absoluteRoot ? base : page.home ? "./" : page.depth === 2 ? "../../" : "../");
 
 // The home page is reached through the brand link, so it is not repeated as a
 // nav item; the app gets its own button at the end of the nav instead.
@@ -248,17 +261,20 @@ const navPages = () => contentPages().filter((p) => !p.home);
 const renderNav = (current, root) => navPages()
   .map((p) => {
     const href = root + p.slug;
-    const currentAttr = p.slug === current ? ' aria-current="page"' : "";
+    // A blog post marks "Blog" as the section it belongs to.
+    const currentAttr = p.slug === current || (p.slug === "blog/" && current.indexOf("blog/") === 0) ? ' aria-current="page"' : "";
     return `<a href="${href}"${currentAttr}>${p.nav}</a>`;
   })
   .join("\n    ");
 
 const renderCrumbs = (page, root) => {
   if (page.noCrumbs || page.home) return "";
+  // Pages deeper than one level (blog posts) pass their middle steps.
+  const middle = (page.crumbTrail || []).map(c => `    <li><a href="${root}${c.slug}">${c.name}</a></li>`).join("\n");
   return `<nav class="crumbs" aria-label="Breadcrumb">
   <ol>
     <li><a href="${root}">Home</a></li>
-    <li><span aria-current="page">${page.nav}</span></li>
+${middle ? middle + "\n" : ""}    <li><span aria-current="page">${escapeAttr(page.crumbName || page.nav)}</span></li>
   </ol>
 </nav>`;
 };
@@ -284,8 +300,9 @@ const withIcons3d = (html) => html.replace(/\{\{icon3d:(\w+)(?::(\d+))?\}\}/g, (
 
 const buildPage = (page) => {
   const root = rootFor(page);
-  const body = withIcons3d(readSite(page.body).replace(/\{\{root\}\}/g, root));
-  const heading = page.h1
+  let body = withIcons3d((page.bodyHtml != null ? page.bodyHtml : readSite(page.body)).replace(/\{\{root\}\}/g, root));
+  if (page.home) body = body.replace("{{blogLatest}}", postCards(posts.slice(0, 3), root, 3));
+  const heading = page.headingHtml != null ? page.headingHtml : page.h1
     ? (page.icon3d ? `<div class="page-icon3d">${icons3d(page.icon3d, 72)}</div>\n` : "")
       + `<h1>${page.h1}</h1>\n<p class="lede">${page.lede}</p>\n\n`
     : "";
@@ -300,6 +317,9 @@ const buildPage = (page) => {
   } catch (e) {}
 })();
 </script>` : "";
+  // Every blog page advertises the RSS feed to feed readers.
+  const feedLink = page.slug.indexOf("blog/") === 0
+    ? `<link rel="alternate" type="application/rss+xml" title="PI &amp; PO Maker blog" href="${absolute("blog/feed.xml")}">` : "";
 
   const fields = {
     title: escapeAttr(page.title),
@@ -314,8 +334,8 @@ const buildPage = (page) => {
       : '<meta name="robots" content="index, follow, max-image-preview:large">',
     // The landing page's extra styles ride along only on the landing page.
     css: siteCSS() + (page.home ? "\n" + readSite("home.css").trimEnd() : ""),
-    headExtra,
-    bodyClass: page.home ? "home" : "guide",
+    headExtra: headExtra + feedLink,
+    bodyClass: page.home ? "home" : page.slug.indexOf("blog/") === 0 ? "guide blog" : "guide",
     schema: page.schema || (page.home ? homeSchema() : pageSchema(page)),
     nav: renderNav(page.slug, root),
     crumbs: renderCrumbs(page, root),
@@ -346,6 +366,133 @@ const notFoundPage = () => buildPage({
   schema: JSON.stringify({ "@context": "https://schema.org", "@type": "WebPage", name: "Page not found" }, null, 2),
 });
 
+/* -- the blog -------------------------------------------------------------- */
+
+// A list of post cards — the blog index and the home page share it.
+const postCards = (list, root, headingLevel = 2) => `<ul class="post-list">
+${list.map((post) => `  <li>
+    <a class="post-entry" href="${root}blog/${post.slug}/">
+      <time datetime="${post.date}">${longDate(post.date)}</time>
+      <span class="post-entry-icon">${icons3d(post.icon3d || "document", 52)}</span>
+      <span>
+        <h${headingLevel} class="post-entry-title">${escapeAttr(post.title)}</h${headingLevel}>
+        <span class="post-entry-desc">${escapeAttr(post.description)}</span>
+        <span class="post-entry-time">${readMinutes(postBody(post))} minute read</span>
+      </span>
+    </a>
+  </li>`).join("\n")}
+</ul>`;
+
+const blogPage = () => pages.find((p) => p.slug === "blog/");
+
+const blogIndex = () => {
+  const page = blogPage();
+  return buildPage(Object.assign({}, page, {
+    bodyHtml: posts.length ? postCards(posts, "../", 2) + `\n<p class="post-feed-note">Follow new posts with the <a href="feed.xml">RSS feed</a>.</p>` : "<p>No posts yet.</p>",
+    schema: JSON.stringify({
+      "@context": "https://schema.org",
+      "@graph": [{
+        "@type": "Blog",
+        "@id": absolute("blog/") + "#blog",
+        url: absolute("blog/"),
+        name: page.h1,
+        description: page.description,
+        inLanguage: "en",
+        isPartOf: { "@id": absolute("") + "#website" },
+        publisher: { "@id": absolute("") + "#publisher" },
+        blogPost: posts.map((post) => ({ "@type": "BlogPosting", headline: post.title, url: absolute(`blog/${post.slug}/`), datePublished: post.date })),
+      }, {
+        "@type": "BreadcrumbList",
+        itemListElement: [
+          { "@type": "ListItem", position: 1, name: "Home", item: absolute("") },
+          { "@type": "ListItem", position: 2, name: page.nav, item: absolute("blog/") },
+        ],
+      }],
+    }, null, 2),
+  }));
+};
+
+const blogPost = (post) => {
+  const slug = `blog/${post.slug}/`;
+  const html = postBody(post);
+  const others = posts.filter((p) => p.slug !== post.slug).slice(0, 2);
+  const headingHtml = `<article class="post">
+<div class="page-icon3d">${icons3d(post.icon3d || "document", 72)}</div>
+<p class="post-meta"><time datetime="${post.date}">${longDate(post.date)}</time>${post.updated ? `<span>Updated <time datetime="${post.updated}">${longDate(post.updated)}</time></span>` : ""}<span>${readMinutes(html)} minute read</span></p>
+<h1>${escapeAttr(post.title)}</h1>
+<p class="lede">${escapeAttr(post.description)}</p>
+`;
+  const footer = `
+<aside class="post-cta">
+  <h2>Try it on your own documents</h2>
+  <p>PI &amp; PO Maker is free, needs no account and keeps everything on your device.</p>
+  <a class="btn btn-primary" href="{{root}}app/">Open the app</a>
+</aside>
+</article>
+${others.length ? `<section class="post-more" aria-labelledby="more-posts"><h2 id="more-posts">More from the blog</h2>\n${postCards(others, "{{root}}", 3)}</section>` : ""}`;
+  return buildPage({
+    slug,
+    file: `blog/${post.slug}/index.html`,
+    depth: 2,
+    nav: "Blog",
+    crumbTrail: [{ slug: "blog/", name: "Blog" }],
+    crumbName: post.title,
+    title: `${post.title} — PI & PO Maker`,
+    ogTitle: post.title,
+    description: post.description,
+    headingHtml,
+    bodyHtml: html.trimEnd() + "\n" + footer,
+    schema: JSON.stringify({
+      "@context": "https://schema.org",
+      "@graph": [{
+        "@type": "BlogPosting",
+        "@id": absolute(slug) + "#post",
+        mainEntityOfPage: absolute(slug),
+        url: absolute(slug),
+        headline: post.title,
+        description: post.description,
+        datePublished: post.date,
+        dateModified: post.updated || post.date,
+        inLanguage: "en",
+        image: absolute("assets/social-card.png"),
+        author: { "@id": absolute("") + "#publisher" },
+        publisher: { "@id": absolute("") + "#publisher" },
+        isPartOf: { "@id": absolute("blog/") + "#blog" },
+        wordCount: html.replace(/<[^>]+>/g, " ").split(/\s+/).filter(Boolean).length,
+      }, {
+        "@type": "BreadcrumbList",
+        itemListElement: [
+          { "@type": "ListItem", position: 1, name: "Home", item: absolute("") },
+          { "@type": "ListItem", position: 2, name: "Blog", item: absolute("blog/") },
+          { "@type": "ListItem", position: 3, name: post.title, item: absolute(slug) },
+        ],
+      }],
+    }, null, 2),
+  });
+};
+
+// RSS 2.0, with absolute links so it works in any reader.
+const xmlEscape = (str) => String(str).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+const rfc822 = (iso) => new Date(iso + "T00:00:00Z").toUTCString();
+const blogFeed = () => `<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+<channel>
+  <title>PI &amp; PO Maker blog</title>
+  <link>${absolute("blog/")}</link>
+  <atom:link href="${absolute("blog/feed.xml")}" rel="self" type="application/rss+xml"/>
+  <description>${xmlEscape(blogPage().description)}</description>
+  <language>en</language>
+${posts.map((post) => `  <item>
+    <title>${xmlEscape(post.title)}</title>
+    <link>${absolute(`blog/${post.slug}/`)}</link>
+    <guid isPermaLink="true">${absolute(`blog/${post.slug}/`)}</guid>
+    <pubDate>${rfc822(post.date)}</pubDate>
+    <description>${xmlEscape(post.description)}</description>
+  </item>`).join("\n")}
+</channel>
+</rss>
+`;
+
 /* -- sitemap, robots, llms.txt -------------------------------------------- */
 
 // One <lastmod> for the whole site: everything is generated from the same
@@ -360,7 +507,13 @@ const sitemap = () => {
     `    <lastmod>${day}</lastmod>`,
     `    <priority>${p.home ? "1.0" : p.app ? "0.9" : "0.8"}</priority>`,
     "  </url>",
-  ].join("\n")).join("\n");
+  ].join("\n")).concat(posts.map((post) => [
+    "  <url>",
+    `    <loc>${absolute(`blog/${post.slug}/`)}</loc>`,
+    `    <lastmod>${post.updated || post.date}</lastmod>`,
+    "    <priority>0.6</priority>",
+    "  </url>",
+  ].join("\n"))).join("\n");
   return `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
 ${urls}
@@ -399,6 +552,10 @@ to one country.
 - [Home](${absolute("")}): what PI & PO Maker is and what it does.
 ${navPages().map((p) => `- [${p.nav}](${absolute(p.slug)}): ${p.description}`).join("\n")}
 - [The app itself](${absolute("app/")}): the tool, which is what the site is for.
+
+## Blog
+
+${posts.map((post) => `- [${post.title}](${absolute(`blog/${post.slug}/`)}): ${post.description}`).join("\n")}
 
 ## What it does
 
@@ -444,7 +601,10 @@ const outputs = () => {
     "lib/jspdf.js": stripSourceMaps(read(path.join("vendor", "jspdf.js"))) + "\n",
     "admin/index.html": buildAdmin(),
   };
-  contentPages().forEach((p) => { files[p.file] = buildPage(p); });
+  contentPages().filter((p) => p.slug !== "blog/").forEach((p) => { files[p.file] = buildPage(p); });
+  files["blog/index.html"] = blogIndex();
+  posts.forEach((post) => { files[`blog/${post.slug}/index.html`] = blogPost(post); });
+  files["blog/feed.xml"] = blogFeed();
   return files;
 };
 

@@ -5,8 +5,26 @@
 let fieldIdCounter = 0;
 const nextFieldId = (key) => `f-${String(key).replace(/[^a-z0-9]/gi, "")}-${fieldIdCounter++}`;
 
+// How wide a field should be: as wide as what goes in it, not the whole row.
+// A PAN is 9 digits and a tax rate is 2, so they get small boxes; addresses,
+// names and descriptions still take the full width. "xs" ≈ a short number,
+// "s" ≈ a code, date or phone, "m" ≈ an email or a person's name.
+const FIELD_SIZE = {
+  taxRate: "xs", piValidityDays: "xs", qtValidityDays: "xs", poValidityDays: "xs", packQty: "xs", totalPackages: "xs",
+  nextPi: "xs", nextPo: "xs", nextQt: "xs", nextInv: "xs", nextDn: "xs",
+  date: "s", expiryDate: "s", pan: "s", vatNo: "s", shortCode: "s", phone: "s", driverPhone: "s", currency: "s",
+  freightType: "s", packUnit: "s", hsn: "s", partNumber: "s", number: "s", rate: "s", kgRate: "s", weight: "s",
+  regNo: "s", eximCode: "s", shipDate: "s", origin: "s", unit: "s",
+  email: "m", website: "m", contactName: "m", signatory: "m", country: "m", driverName: "m", vehicleNo: "m",
+  accountNumber: "m", accountName: "m", branch: "m", transportCompany: "m", embarkation: "m", discharge: "m",
+  piFormat: "m", poFormat: "m", qtFormat: "m", defaultShipNote: "m", swift: "s", bankName: "m",
+};
+const fieldSize = (key, opts = {}) => opts.size || FIELD_SIZE[key] ||
+  (opts.type === "number" ? "xs" : opts.type === "date" ? "s" : undefined);
+
 const inputField = (label, key, obj, opts = {}) => {
-  const f = el("div", { class: "field" });
+  const size = opts.textarea ? undefined : fieldSize(key, opts);
+  const f = el("div", { class: "field", "data-size": size });
   const id = nextFieldId(key);
   const hintId = opts.hint ? id + "-hint" : undefined;
   f.appendChild(el("label", { for: id }, label));
@@ -21,12 +39,14 @@ const inputField = (label, key, obj, opts = {}) => {
   });
   if (opts.rows) inp.rows = opts.rows;
   f.appendChild(inp);
-  if (opts.hint) f.appendChild(el("div", { id: hintId, style: { fontSize: "11px", color: "#6b7280", marginTop: "4px" } }, opts.hint));
+  if (opts.hint) f.appendChild(el("div", { id: hintId, style: { fontSize: "11px", color: "var(--muted)", marginTop: "4px" } }, opts.hint));
   return f;
 };
 
 const selectField = (label, key, obj, options, opts = {}) => {
-  const f = el("div", { class: "field" });
+  // Short choices (units, currencies, "land/sea/air") get a short box.
+  const size = opts.size || FIELD_SIZE[key] || (options.every(o => String(o).length <= 10) ? "s" : undefined);
+  const f = el("div", { class: "field", "data-size": size });
   const id = nextFieldId(key);
   f.appendChild(el("label", { for: id }, label));
   const s = el("select", { id, onchange: (e) => { obj[key] = e.target.value; if (opts.onChange) opts.onChange(obj[key]); } });
@@ -42,7 +62,7 @@ const selectField = (label, key, obj, options, opts = {}) => {
 
 let comboIdCounter = 0;
 const comboField = (label, key, obj, suggestions = [], opts = {}) => {
-  const f = el("div", { class: "field" });
+  const f = el("div", { class: "field", "data-size": fieldSize(key, opts) });
   const id = nextFieldId(key);
   f.appendChild(el("label", { for: id }, label));
   const listId = `dl-${key}-${comboIdCounter++}`;
@@ -187,7 +207,7 @@ const renderBusinessForm = (existing, onSave) => {
   const sliderRow = (label, key, def, min, max) => {
     if (data[key] === undefined) data[key] = def;
     const f = el("div", { class: "field" });
-    const head = el("div", { style: { display: "flex", justifyContent: "space-between", fontSize: "12px", fontWeight: 600, color: "#374151" } });
+    const head = el("div", { style: { display: "flex", justifyContent: "space-between", fontSize: "12px", fontWeight: 600, color: "var(--text)" } });
     head.appendChild(el("span", {}, label));
     const val = el("span", { style: { color: "var(--muted)" } }, Math.round(data[key] * 100) + "%");
     head.appendChild(val);
@@ -433,7 +453,7 @@ const renderBusinessForm = (existing, onSave) => {
         banksList.appendChild(row);
         return;
       }
-      const card = el("div", { style: { border: "1px solid var(--border)", borderRadius: "var(--radius-sm)", padding: "10px", marginBottom: "8px", background: "#fafbfc", boxShadow: "var(--shadow-inset)" } });
+      const card = el("div", { style: { border: "1px solid var(--border)", borderRadius: "var(--radius-sm)", padding: "10px", marginBottom: "8px", background: "var(--surface-2)", boxShadow: "var(--shadow-inset)" } });
       const hdr = el("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "6px" } });
       hdr.appendChild(el("div", { style: { fontSize: "12px", fontWeight: 700, color: "var(--primary)" } }, `Bank account ${idx + 1}`));
       const hdrActions = el("div", { style: { display: "flex", gap: "4px" } });
@@ -468,7 +488,7 @@ const renderBusinessForm = (existing, onSave) => {
         codeSel.appendChild(o);
       });
       codeField.appendChild(codeSel);
-      codeField.appendChild(el("div", { style: { fontSize: "11px", color: "#6b7280", marginTop: "4px" } }, "Required for a scannable payment QR. Encodes account number, name & bank code."));
+      codeField.appendChild(el("div", { style: { fontSize: "11px", color: "var(--muted)", marginTop: "4px" } }, "Required for a scannable payment QR. Encodes account number, name & bank code."));
       card.appendChild(codeField);
       card.appendChild(inputField("Notes (optional)", "notes", b, { textarea: true, rows: 2 }));
       const qrChip = el("label", { class: "chip-check", style: { width: "auto" } });
@@ -577,6 +597,7 @@ const BIZ_SECTIONS = [
 const SETTINGS_NAV = [
   { group: "Business", items: BIZ_SECTIONS },
   { group: "This device", items: [
+    { key: "appearance", icon: "moon", title: "Appearance", desc: "Light or dark, text size, app colour" },
     { key: "savefolder", icon: "folder", title: "Save location", desc: "Where PDFs and backups land" },
     { key: "data",       icon: "save",   title: "Data & backup", desc: "CSV export, JSON backup, delete business" },
   ]},
@@ -588,12 +609,13 @@ let settingsActiveKey = "identity";
 const openSettingsSectionPopup = (it, sections, biz) => {
   const wrap = el("div");
   if (sections[it.key]) wrap.appendChild(sections[it.key]());
+  else if (it.key === "appearance") wrap.appendChild(renderSettingsAppearance());
   else if (it.key === "savefolder") wrap.appendChild(renderSettingsSaveFolder(biz));
   else if (it.key === "data") wrap.appendChild(renderSettingsData(biz));
   const bar = el("div", { class: "action-bar" });
   bar.appendChild(el("button", { class: "btn btn-primary btn-full", onclick: () => closeModal() }, "Done"));
   wrap.appendChild(bar);
-  openModal(it.title, wrap, { guard: false });
+  openModal(it.title, wrap, { page: true, guard: false });
 };
 
 const openSettingsModal = () => {
@@ -645,6 +667,8 @@ const openSettingsModal = () => {
     if (sections[settingsActiveKey]) {
       // A business-profile section
       content.appendChild(sections[settingsActiveKey]());
+    } else if (settingsActiveKey === "appearance") {
+      content.appendChild(renderSettingsAppearance());
     } else if (settingsActiveKey === "savefolder") {
       content.appendChild(renderSettingsSaveFolder(biz));
     } else if (settingsActiveKey === "data") {
@@ -670,7 +694,60 @@ const openSettingsModal = () => {
     toast("Settings saved");
   } }, "Save changes"));
 
-  openModal("Settings", wrap, { settings: true, footer: bar });
+  openModal("Settings", wrap, { page: true, settings: true, footer: bar });
+};
+
+// Light, dark, or the device's own setting. Applies at once; it is a choice for
+// this device, so it is not part of the business or of backups.
+const renderSettingsAppearance = () => {
+  const box = el("div", { class: "look" });
+  const draw = () => {
+    box.innerHTML = "";
+    // A radio group drawn as buttons; redraws itself after every choice.
+    const section = (title, hint) => {
+      const s = el("div", { class: "look-section" });
+      s.appendChild(el("h3", { class: "look-h" }, title));
+      if (hint) s.appendChild(el("p", { class: "look-hint" }, hint));
+      box.appendChild(s);
+      return s;
+    };
+    const radio = (on, label, onClick, extra = {}) => el("button", Object.assign({ type: "button", role: "radio",
+      "aria-checked": on ? "true" : "false", onclick: () => { onClick(); draw(); } }, extra), label);
+
+    const mode = section("Light or dark", "Dark is easier on the eyes at night. Documents and PDFs always stay white, like paper.");
+    const g1 = el("div", { class: "theme-choices", role: "radiogroup", "aria-label": "Light or dark" });
+    [["system", "Same as this device", "phone"], ["light", "Light", "sun"], ["dark", "Dark", "moon"]].forEach(([value, label, icon]) => {
+      const on = themeChoice() === value;
+      g1.appendChild(radio(on, ic(icon, label), () => setTheme(value), { class: "theme-choice" + (on ? " active" : "") }));
+    });
+    mode.appendChild(g1);
+
+    const size = section("Text size", "Makes everything in the app bigger or smaller. Your documents are not affected.");
+    const g2 = el("div", { class: "look-sizes", role: "radiogroup", "aria-label": "Text size" });
+    TEXT_SIZES.forEach(([value, label], i) => {
+      const on = textSize() === value;
+      const b = radio(on, [el("span", { class: "look-aa", style: { fontSize: (13 + i * 3) + "px" }, "aria-hidden": "true" }, "Aa"), el("span", {}, label)],
+        () => setTextSize(value), { class: "look-choice" + (on ? " active" : "") });
+      g2.appendChild(b);
+    });
+    size.appendChild(g2);
+
+    const colour = section("App colour", "The colour of the top bar, buttons and highlights. Your documents keep their own colours.");
+    const g3 = el("div", { class: "look-colours", role: "radiogroup", "aria-label": "App colour" });
+    ACCENTS.forEach(([value, label, hex]) => {
+      const on = accentChoice() === value;
+      g3.appendChild(radio(on, [el("span", { class: "look-swatch", style: { background: hex }, "aria-hidden": "true" }, on ? "✓" : ""), el("span", {}, label)],
+        () => setAccent(value), { class: "look-choice" + (on ? " active" : "") }));
+    });
+    colour.appendChild(g3);
+
+    const foot = el("div", { class: "look-foot" });
+    foot.appendChild(el("span", { class: "look-hint" }, "These choices are kept on this device only."));
+    foot.appendChild(el("button", { type: "button", class: "btn btn-secondary", onclick: () => { resetLook(); draw(); render(); } }, "Reset to default"));
+    box.appendChild(foot);
+  };
+  draw();
+  return box;
 };
 
 // Helpers extracted from the old renderSettings so they can be reused in the modal.
@@ -717,6 +794,11 @@ const renderSettingsData = (biz) => {
     openModal("CSV templates", w);
   }}, ic("doc", "Templates")));
   dc.appendChild(csvGrid);
+  const meta = readBackupMeta();
+  const last = el("div", { class: "backup-when" });
+  last.appendChild(el("div", {}, [el("strong", {}, "Google Drive: "), meta.drive ? `backed up ${timeAgo(meta.drive)}` : "never backed up"]));
+  last.appendChild(el("div", {}, [el("strong", {}, "Backup file: "), meta.file ? `saved ${timeAgo(meta.file)}` : "never saved"]));
+  dc.appendChild(last);
   dc.appendChild(el("div", { style: { fontSize: "12px", fontWeight: 600, color: "var(--muted)", margin: "10px 0 6px" } }, "Full backup"));
   dc.appendChild(el("button", { class: "btn btn-secondary btn-full", style: { marginBottom: "8px" }, onclick: exportBackup }, ic("download", "Export backup (JSON)")));
   dc.appendChild(el("button", { class: "btn btn-secondary btn-full", style: { marginBottom: "8px" }, onclick: importBackup }, ic("upload", "Import backup (JSON)")));

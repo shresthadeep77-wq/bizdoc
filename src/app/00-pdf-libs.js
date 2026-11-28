@@ -54,3 +54,13 @@ const ensurePdfLibs = async () => {
     return false;
   }
 };
+
+// Capture an element for a PDF/PNG at normal text size. The app's Text size
+// setting zooms the page, and html2canvas measures zoomed pages wrongly, so
+// the zoom is lifted for the moment of capture.
+const snapshot = async (elm, opts) => {
+  const root = document.documentElement, size = root.dataset.text;
+  root.dataset.text = "m";
+  try { return await html2canvas(elm, opts); }
+  finally { root.dataset.text = size || "m"; }
+};

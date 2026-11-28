@@ -139,7 +139,7 @@ const showImportPreview = (kind, header, body) => {
   // preview first 5
   const prev = el("div", { class: "picker-list", style: { maxHeight: "220px" } });
   body.slice(0, 5).forEach(r => {
-    const line = el("div", { style: { padding: "7px 10px", borderBottom: "1px solid #f0f2f5", fontSize: "12px" } });
+    const line = el("div", { style: { padding: "7px 10px", borderBottom: "1px solid var(--divider)", fontSize: "12px" } });
     line.appendChild(el("div", { style: { fontWeight: 600 } }, r[idx[isProd ? "description" : "companyName"]] || "(blank)"));
     const sub = isProd
       ? [r[idx.category], r[idx.rate] ? `rate ${r[idx.rate]}` : "", r[idx.packQty] ? `${r[idx.packQty]}/${r[idx.packUnit] || "box"}` : ""].filter(Boolean).join(" • ")
@@ -205,7 +205,7 @@ const showImportPreview = (kind, header, body) => {
     toast(`Imported — ${added} added, ${updated} updated${skipped ? `, ${skipped} skipped` : ""}`, "ok", 5000);
   }}, "Import"));
   wrap.appendChild(bar);
-  openModal(`Import ${kind}`, wrap);
+  openModal(`Import ${kind}`, wrap, { page: true });
 };
 
 // Downloadable blank templates so the expected columns are obvious.

@@ -1,130 +1,165 @@
-/* Landing page only (body.home). Kept out of site.css so the guide pages stay small. */
-/* ===================== Landing page (body.home) ===================== */
-.home { --wrap: 1120px; }
-.home .site-main { padding-top: 8px; }
-.home h1 { max-width: 20ch; margin-top: 10px; font-size: clamp(30px, 5.2vw, 52px); }
-.eyebrow {
-  display: inline-block; font-size: 12.5px; font-weight: 700; letter-spacing: .08em;
-  text-transform: uppercase; color: var(--primary); background: var(--primary-tint);
-  padding: 6px 12px; border-radius: 999px; margin: 0;
+/* Home page only (body.home). The hero is a bill; the sections below read
+   like the pages of the same book: ruled rows, a yellow copy, the last page. */
+.home { --wrap: 980px; }
+.home .site-main { padding-top: 30px; }
+.home section { margin: 0 0 72px; }
+.home h2 { margin-top: 0; }
+.section-intro { color: var(--ink-soft); font-size: 18px; max-width: 58ch; margin-bottom: 22px; }
+.btn-lg { padding: 14px 26px; font-size: 17px; }
+
+/* The bill ------------------------------------------------------------ */
+/* Two copies show beneath the original, offset down and right, the way a
+   bill book's pink and yellow sheets peek out from under the white one. */
+.bill-stack { position: relative; margin: 0 22px 22px 0; }
+.bill-stack::before, .bill-stack::after {
+  content: ""; position: absolute; inset: 0; border-radius: 3px;
 }
-.btn-lg { padding: 15px 28px; font-size: 16px; }
-.btn-light { background: #fff; color: var(--primary); }
-.btn-light:hover { color: var(--primary-dark); transform: translateY(-1px); }
-
-.hero {
-  display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, .95fr);
-  gap: 48px; align-items: center; padding: 28px 0 40px;
+.bill-stack::after { background: var(--yellow); transform: translate(22px, 22px) rotate(.6deg); }
+.bill-stack::before { background: var(--pink); transform: translate(11px, 11px) rotate(.3deg); z-index: 1; }
+.bill {
+  position: relative; z-index: 2; background: var(--paper);
+  border: 1px solid var(--rule); border-radius: 3px;
+  padding: 26px clamp(20px, 4vw, 44px) 34px;
+  box-shadow: 0 1px 0 var(--rule);
 }
-.hero-proof { list-style: none; display: flex; flex-wrap: wrap; gap: 8px 20px; margin: 18px 0 0 !important; }
-.hero-proof li { font-size: 14px; color: var(--muted); font-weight: 600; margin: 0; }
-.hero-proof li::before { content: "\2713"; color: #15803d; font-weight: 800; margin-right: 7px; }
-
-/* The sample document */
-.hero-doc { position: relative; padding: 18px; }
-.doc-sheet {
-  background: #fff; border-radius: 14px; padding: 22px 22px 18px; font-size: 11px; line-height: 1.45;
-  color: #1f2937; box-shadow: 0 30px 60px -20px rgba(31, 78, 121, .35), 0 8px 18px rgba(17, 24, 39, .08);
-  transform: rotate(-1.2deg); transition: transform .4s var(--ease);
+/* Perforated top edge: where the original was torn from the book. */
+.bill::before {
+  content: ""; position: absolute; left: 0; right: 0; top: -1px; height: 10px;
+  background: radial-gradient(circle at 5px 0, var(--rule-strong) 2.4px, transparent 2.8px) 0 0 / 14px 10px repeat-x;
 }
-.hero-doc:hover .doc-sheet { transform: rotate(0); }
-.doc-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding-bottom: 12px; border-bottom: 2px solid var(--primary); }
-.doc-logo {
-  width: 34px; height: 34px; border-radius: 9px; background: var(--primary); color: #fff;
-  display: grid; place-items: center; font-weight: 800; font-size: 13px; margin-bottom: 6px;
+.bill-top {
+  display: flex; justify-content: space-between; align-items: flex-start; gap: 16px;
+  border-bottom: 2px solid var(--ink); padding: 8px 0 12px; margin-bottom: 26px;
 }
-.doc-biz { font-weight: 800; font-size: 13px; color: var(--primary); }
-.doc-small { color: #6b7280; font-size: 10px; }
-.doc-title { font-weight: 800; font-size: 15px; letter-spacing: .06em; color: var(--primary); text-align: right; line-height: 1.15; }
-.doc-meta { display: flex; justify-content: space-between; gap: 10px; padding: 9px 0; color: #4b5563; }
-.doc-party { background: #f3f6fa; border-radius: 8px; padding: 7px 10px; font-weight: 700; margin-bottom: 10px; }
-.doc-label { display: block; font-size: 9px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: #6b7280; }
-.doc-table { min-width: 0; font-size: 10.5px; margin: 0 0 8px; }
-.doc-table th { background: var(--primary); color: #fff; font-size: 9px; padding: 6px 7px; letter-spacing: .05em; }
-.doc-table td { padding: 6px 7px; border-bottom: 1px solid #eef0f3; }
-.doc-table th:not(:first-child), .doc-table td:not(:first-child) { text-align: right; white-space: nowrap; }
-.doc-table i { font-style: normal; font-size: 8.5px; font-weight: 700; color: var(--primary); background: var(--primary-tint); border-radius: 999px; padding: 1px 6px; margin-right: 6px; }
-.doc-totals { margin-left: auto; width: 62%; }
-.doc-totals div { display: flex; justify-content: space-between; padding: 3px 0; color: #4b5563; }
-.doc-totals .doc-grand { border-top: 2px solid var(--primary); margin-top: 3px; padding-top: 6px; font-weight: 800; font-size: 12.5px; color: var(--primary); }
-.doc-foot { display: flex; justify-content: space-between; align-items: flex-end; margin-top: 14px; }
-.doc-qr {
-  width: 44px; height: 44px; border-radius: 4px; opacity: .8;
-  background:
-    linear-gradient(90deg, #111 50%, transparent 0) 0 0 / 8px 8px,
-    linear-gradient(#111 50%, transparent 0) 0 0 / 8px 8px;
+.bill-issuer { margin: 0; line-height: 1.3; }
+.bill-issuer strong { display: block; font-family: var(--display); font-stretch: condensed; font-size: 22px; color: var(--ink); }
+.bill-issuer span { font-size: 14.5px; color: var(--ink-soft); }
+/* The serial a numbering machine prints in red on every leaf. */
+.bill-serial {
+  margin: 0; font-family: var(--display); font-stretch: condensed; font-weight: 700;
+  font-size: 30px; color: var(--stamp); letter-spacing: .04em; line-height: 1;
 }
-.doc-sign { border-top: 1px solid #9ca3af; padding-top: 4px; font-size: 9.5px; color: #6b7280; min-width: 110px; text-align: center; }
-.doc-chip {
-  position: absolute; font-weight: 800; font-size: 12px; padding: 8px 14px; border-radius: 999px;
-  box-shadow: 0 10px 24px -8px rgba(17, 24, 39, .35); background: #fff;
+.bill-serial span { font-size: 16px; font-weight: 600; letter-spacing: 0; margin-right: 2px; }
+
+.bill h1 {
+  font-size: clamp(44px, 8.4vw, 88px); line-height: .96; letter-spacing: -.015em;
+  max-width: 12ch; margin: 0;
 }
-.chip-pdf { top: 4px; right: 0; color: #b91c1c; }
-.chip-wa { top: 52%; left: -8px; color: #fff; background: #15803d; }
+.bill-lede { font-size: clamp(17px, 2vw, 20px); color: var(--ink-soft); max-width: 54ch; margin: 18px 0 26px; }
 
-/* Sections */
-.home section { margin: 0 0 64px; }
-.section-title { font-size: clamp(24px, 3.4vw, 32px); margin: 0 0 8px; }
-.section-lede { color: var(--muted); font-size: 17px; margin: 0 0 24px; max-width: 64ch; }
-.band { background: #f2f5f9; border-radius: 24px; padding: 40px 36px; box-shadow: var(--shadow-sm); }
-
-.type-grid { list-style: none; margin: 0 !important; display: grid; gap: 14px; grid-template-columns: repeat(5, minmax(0, 1fr)); max-width: none !important; }
-.type-grid li { background: #fff; border-radius: var(--radius-sm); padding: 18px 16px; margin: 0; box-shadow: 0 1px 2px rgba(17, 24, 39, .06); }
-.type-grid h3 { font-size: 15px; margin: 10px 0 4px; color: var(--text); }
-.type-grid p { font-size: 13.5px; color: var(--muted); margin: 0; }
-.type-tag { display: inline-block; font-size: 11px; font-weight: 800; letter-spacing: .06em; color: var(--primary); background: var(--primary-tint); border-radius: 6px; padding: 3px 8px; }
-
-.feature-grid { display: grid; gap: 18px; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 22px; }
-.feature { background: var(--surface); border-radius: var(--radius); padding: 24px; box-shadow: var(--shadow-md); display: flex; flex-direction: column; }
-.feature h3 { font-size: 17px; color: var(--text); margin: 12px 0 6px; }
-.feature p { font-size: 14.5px; color: var(--muted); margin: 0 0 12px; flex: 1; }
-.feature a { font-weight: 700; font-size: 14px; text-decoration: none; }
-.feature a:hover { text-decoration: underline; }
-/* 3D icons (src/app/09b-icons-3d.js), set straight on the card. */
-.feature-icon { width: 60px; height: 60px; margin: -4px 0 0 -4px; }
-.feature-icon svg, .type-icon svg { display: block; transition: transform .3s var(--ease); }
-.feature:hover .feature-icon svg, .type-grid li:hover .type-icon svg { transform: translateY(-3px) rotate(-2deg); }
-.type-icon { margin: -6px 0 6px -6px; }
-
-.steps { list-style: none; margin: 18px 0 0 !important; display: grid; gap: 18px; grid-template-columns: repeat(3, minmax(0, 1fr)); max-width: none !important; }
-.steps li { margin: 0; background: #fff; border-radius: var(--radius-sm); padding: 22px; }
-.steps h3 { font-size: 16px; color: var(--text); margin: 12px 0 4px; }
-.steps p { font-size: 14.5px; color: var(--muted); margin: 0; }
-.step-num { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: var(--primary); color: #fff; font-weight: 800; }
-
-.privacy-band {
-  display: flex; align-items: center; justify-content: space-between; gap: 24px; flex-wrap: wrap;
-  background: linear-gradient(135deg, var(--primary) 0%, #2d6aa3 100%); color: #fff;
-  border-radius: 24px; padding: 36px;
+.particulars { min-width: 0; max-width: 640px; font-size: 16px; margin-bottom: 26px; }
+.particulars th, .particulars td { padding: 9px 4px; }
+.particulars thead th { font-size: 15px; }
+.particulars th:last-child, .particulars td:last-child { text-align: right; width: 7.5em; white-space: nowrap; }
+.particulars tfoot th, .particulars tfoot td {
+  font-family: var(--display); font-stretch: condensed; font-size: 22px; font-weight: 700;
+  color: var(--ink); border-top: 2px solid var(--ink); border-bottom: 3px double var(--ink);
 }
-.privacy-band h2 { color: #fff; margin: 0 0 8px; font-size: 24px; }
-.privacy-band p { color: rgba(255, 255, 255, .9); margin: 0; }
+.bill-actions { display: flex; flex-wrap: wrap; gap: 12px; }
 
-.faq { max-width: 760px; margin-top: 18px; }
-.faq details { background: var(--surface); border-radius: var(--radius-sm); box-shadow: var(--shadow-sm); margin-bottom: 12px; padding: 0 20px; }
-.faq summary { cursor: pointer; font-weight: 700; padding: 16px 0; list-style: none; display: flex; justify-content: space-between; gap: 12px; }
+/* The rubber stamp: the one red mark, and the one moving thing on the page. */
+.stamp {
+  position: absolute; right: clamp(16px, 5vw, 56px); top: 46%;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  padding: 10px 20px 12px; border: 4px solid var(--stamp); border-radius: 8px;
+  color: var(--stamp); text-transform: uppercase; font-family: var(--display); font-stretch: condensed;
+  transform: rotate(-11deg); opacity: .86; mix-blend-mode: multiply; pointer-events: none;
+  box-shadow: inset 0 0 0 2px var(--paper), inset 0 0 0 4px var(--stamp);
+}
+.stamp-big { font-size: 46px; font-weight: 700; line-height: 1; letter-spacing: .08em; }
+.stamp-small { font-size: 15px; font-weight: 600; letter-spacing: .14em; margin-top: 4px; }
+@media (prefers-reduced-motion: no-preference) {
+  .stamp { animation: stamp-down .55s cubic-bezier(.2, .9, .3, 1.25) .5s both; }
+  @keyframes stamp-down {
+    from { opacity: 0; transform: rotate(-11deg) scale(1.6); }
+    60% { opacity: .9; transform: rotate(-11deg) scale(.96); }
+    to { opacity: .86; transform: rotate(-11deg) scale(1); }
+  }
+}
+
+/* Five forms: ruled rows, name and code, what it is for ----------------- */
+.form-rows { list-style: none; margin: 0 !important; max-width: none !important; border-top: 2px solid var(--ink); }
+.form-rows li {
+  display: grid; grid-template-columns: 52px minmax(12rem, 1fr) 2fr; align-items: center; gap: 4px 18px;
+  margin: 0 !important; padding: 12px 4px; border-bottom: 1px solid var(--rule);
+}
+.form-icon svg { display: block; }
+.form-name strong { font-family: var(--display); font-stretch: condensed; font-size: 22px; color: var(--ink); font-weight: 600; }
+.form-code { font-size: 13px; font-weight: 700; color: var(--ink-soft); border: 1px solid var(--rule-strong); border-radius: 3px; padding: 1px 6px; margin-left: 6px; vertical-align: 3px; }
+.form-what { color: var(--ink-soft); }
+
+/* What the book keeps: term on the left, entry on the right ------------- */
+.ledger-rows { border-top: 2px solid var(--ink); }
+.ledger-rows > div { display: grid; grid-template-columns: minmax(13rem, 1fr) 2.2fr; gap: 6px 24px; padding: 16px 4px; border-bottom: 1px solid var(--rule); }
+.ledger-rows dt {
+  display: flex; align-items: center; gap: 12px;
+  font-family: var(--display); font-stretch: condensed; font-size: 22px; font-weight: 600; color: var(--ink);
+}
+.ledger-rows dt svg { flex: none; }
+.ledger-rows dd { color: var(--ink-deep); align-self: center; max-width: 60ch; }
+.ledger-rows dd a { white-space: nowrap; margin-left: 4px; }
+
+/* Three steps: numbered, because they are a sequence -------------------- */
+.steps { list-style: none; margin: 0 !important; max-width: none !important; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0; border-top: 2px solid var(--ink); }
+.steps li { margin: 0 !important; padding: 18px 22px 8px 0; }
+.steps li + li { padding-left: 22px; border-left: 1px solid var(--rule); }
+.step-no {
+  display: block; font-family: var(--display); font-stretch: condensed; font-weight: 700;
+  font-size: 56px; line-height: 1; color: var(--stamp); margin-bottom: 8px;
+}
+.steps p { color: var(--ink-soft); margin: 0; }
+
+/* The yellow copy: what stays with you ---------------------------------- */
+.copy-sheet { background: var(--yellow); padding: 30px clamp(20px, 4vw, 40px); border-left: 4px solid var(--ink); }
+.copy-sheet h2 { margin-bottom: 8px; }
+.copy-sheet p { margin-bottom: 10px; }
+.copy-sheet a { font-weight: 600; }
+
+/* Questions ------------------------------------------------------------- */
+.faq { border-top: 2px solid var(--ink); max-width: 760px; }
+.faq details { border-bottom: 1px solid var(--rule); }
+.faq summary {
+  cursor: pointer; list-style: none; display: flex; justify-content: space-between; gap: 16px;
+  padding: 16px 4px; font-family: var(--display); font-stretch: condensed; font-size: 21px; font-weight: 600; color: var(--ink);
+}
 .faq summary::-webkit-details-marker { display: none; }
-.faq summary::after { content: "+"; color: var(--primary); font-size: 20px; line-height: 1; transition: transform .2s var(--ease); }
-.faq details[open] summary::after { transform: rotate(45deg); }
-.faq details p { color: var(--muted); padding-bottom: 16px; margin: 0; }
+.faq summary::after { content: "+"; font-size: 26px; line-height: .9; color: var(--ink); flex: none; }
+.faq details[open] summary::after { content: "\2212"; }
+.faq details p { padding: 0 4px 16px; margin: 0; color: var(--ink-deep); }
 
-.final-cta { text-align: center; padding: 20px 0 10px; }
-.final-cta h2 { margin: 0 auto 8px; font-size: clamp(24px, 3.6vw, 34px); max-width: 24ch; }
-.final-cta p { margin: 0 auto 22px; color: var(--muted); }
+/* The last page --------------------------------------------------------- */
+.last-page { text-align: left; border-top: 2px solid var(--ink); padding-top: 28px; }
+.last-page h2 { font-size: clamp(34px, 5vw, 48px); margin-bottom: 8px; }
+.last-page p { color: var(--ink-soft); margin-bottom: 20px; }
 
-@media (max-width: 960px) {
-  .hero { grid-template-columns: 1fr; gap: 20px; }
-  .hero-doc { max-width: 520px; }
-  .type-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .feature-grid, .steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (max-width: 760px) {
+  .form-rows li { grid-template-columns: 44px 1fr; }
+  .form-rows .form-what { grid-column: 2; }
+  .form-icon svg { width: 40px; height: 40px; }
+  .ledger-rows > div { grid-template-columns: 1fr; }
+  .steps { grid-template-columns: 1fr; }
+  .steps li, .steps li + li { padding: 16px 0 12px; border-left: 0; }
+  .steps li + li { border-top: 1px solid var(--rule); }
 }
-@media (max-width: 600px) {
-  .home section { margin-bottom: 44px; }
-  .band, .privacy-band { padding: 26px 18px; border-radius: 18px; }
-  .type-grid, .feature-grid, .steps { grid-template-columns: 1fr; }
-  .hero-doc { padding: 10px 4px; }
-  .doc-sheet { padding: 16px 14px; transform: none; }
-  .chip-pdf { top: -12px; right: 12px; }
-  .btn-lg { width: 100%; text-align: center; }
-  .site-nav .nav-app { margin-left: 0; }
+@media (max-width: 560px) {
+  .home section { margin-bottom: 56px; }
+  .bill-stack { margin: 0 12px 12px 0; }
+  .bill-stack::after { transform: translate(12px, 12px) rotate(.6deg); }
+  .bill-stack::before { transform: translate(6px, 6px) rotate(.3deg); }
+  .bill { padding: 20px 18px 26px; }
+  .bill-serial { font-size: 24px; }
+  /* On a phone the stamp sits in the flow, under the total on the right —
+     where a stamp goes on a real bill — so it never covers the buttons. */
+  .bill { display: flex; flex-direction: column; }
+  .bill-actions { order: 2; }
+  .stamp { position: relative; top: auto; right: auto; order: 1; align-self: flex-end; margin: 18px 14px 40px 0; padding: 6px 12px 8px; border-width: 3px; }
+  .stamp-big { font-size: 30px; }
+  .stamp-small { font-size: 11px; }
+  .particulars { font-size: 15px; }
+  .particulars th:last-child, .particulars td:last-child { width: 4.8em; }
+  .particulars tfoot th, .particulars tfoot td { font-size: 19px; }
+  .bill-actions .btn-lg { width: 100%; text-align: center; }
 }
+
+/* On the dark sheet the stamp ink sits on top rather than soaking in. */
+[data-theme="dark"] .stamp { mix-blend-mode: screen; }

@@ -401,7 +401,7 @@ const openProductPreview = (p) => {
   actions.appendChild(el("button", { class: "btn btn-secondary", onclick: closeModal }, "Close"));
   actions.appendChild(el("button", { class: "btn btn-primary", onclick: () => { closeModal(); openProductModal(p); } }, ic("edit", "Edit")));
   wrap.appendChild(actions);
-  openModal(p.description, wrap, { guard: false });
+  openModal(p.description, wrap, { page: true, guard: false });
 };
 
 const renderProductItem = (p) => {

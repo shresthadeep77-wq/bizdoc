@@ -44,6 +44,7 @@ const renderApp = () => {
   if (currentTab === "customers") content.appendChild(renderCustomers());
   else if (currentTab === "products") content.appendChild(renderProducts());
   else if (currentTab === "documents") content.appendChild(renderDocuments());
+  else if (currentTab === "reports") content.appendChild(renderReportsPage());
   else content.appendChild(renderDashboard());
   content.appendChild(renderAppFooter(currentTab));
   app.appendChild(content);
@@ -57,9 +58,27 @@ const renderApp = () => {
 // Anything that throws while drawing used to leave a permanently blank white
 // screen with no way out — and the bad data is already saved, so reloading
 // doesn't help either. Show what went wrong plus the ways back instead.
+// The whole screen is rebuilt on every change — after saving, ticking a box,
+// or coming back from a page. Two things make that invisible:
+// - the entrance animations (cards and rows sliding in) only play when you
+//   arrive at a section (enterSection), not on every rebuild, so going back
+//   no longer looks like the list reloading;
+// - the scroll position is put back, so you return to the row you left.
+let _enteringTimer = null;
+const enterSection = () => {
+  const root = document.documentElement;
+  root.classList.add("entering");
+  clearTimeout(_enteringTimer);
+  _enteringTimer = setTimeout(() => root.classList.remove("entering"), 700);
+};
+let _scrollToTop = false;
 const render = () => {
+  const y = window.scrollY;
   try {
     renderApp();
+    const top = _scrollToTop ? 0 : y;
+    _scrollToTop = false;
+    if (window.scrollY !== top) window.scrollTo({ top, behavior: "instant" });
   } catch (e) {
     console.error("Render failed:", e);
     renderRecovery(e);

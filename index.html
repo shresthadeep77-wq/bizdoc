@@ -3,7 +3,17 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#1F4E79">
+<meta name="theme-color" content="#2a3590">
+<script>
+/* Light or dark before first paint. The app and the site share this choice. */
+(function () {
+  try {
+    var c = localStorage.getItem("pipomaker_theme") || "system";
+    var dark = c === "dark" || (c === "system" && window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches);
+    document.documentElement.dataset.theme = dark ? "dark" : "light";
+  } catch (e) {}
+})();
+</script>
 <title>PI &amp; PO Maker — Free Offline Proforma Invoice, Purchase Order &amp; Quotation Generator</title>
 <meta name="description" content="Create proforma invoices, purchase orders, quotations, tax invoices and delivery notes in your browser. Exports PDF, PNG, print and WhatsApp. No account, no server, works offline.">
 <link rel="canonical" href="https://shresthadeep77-wq.github.io/bizdoc/">
@@ -28,300 +38,412 @@
 <meta name="twitter:image" content="https://shresthadeep77-wq.github.io/bizdoc/assets/social-card.png">
 <meta name="twitter:image:alt" content="PI &amp; PO Maker — proforma invoices, purchase orders and quotations, offline.">
 <style>
-/* Styles for the static content pages (not the app). Same tokens and the same
-   soft-shadow language as src/styles.css, but only the handful of rules these
-   pages need — they should stay a few KB, not carry the whole app stylesheet. */
+/* The website: home, guides and blog. Not the app (src/styles.css).
+   Identity: the carbon-copy bill book every small shop in Nepal keeps — white
+   original, pink and yellow copies underneath, carbon-blue print, pale blue
+   form rules, and red kept for what a bill book prints in red: the serial
+   number and the rubber stamp. */
 :root {
-  --primary: #1F4E79;
-  --primary-dark: #163a5c;
-  --primary-tint: #eef4fa;
-  --nm-light: #ffffff;
-  --nm-dark: #c7d0db;
-  --surface: #e9edf3;
-  --text: #111827;
-  --muted: #5b6472;
-  --radius: 16px;
-  --radius-sm: 12px;
-  --shadow-sm: 4px 4px 8px var(--nm-dark), -4px -4px 8px var(--nm-light);
-  --shadow-md: 7px 7px 15px var(--nm-dark), -7px -7px 15px var(--nm-light);
+  --paper: #ffffff;
+  --pink: #f7d7df;          /* second copy */
+  --yellow: #f5e8a3;        /* third copy */
+  --ink: #2a3590;           /* carbon blue: headings, links, buttons */
+  --ink-deep: #1a2150;      /* body text */
+  --ink-soft: #4a5078;      /* secondary text */
+  --rule: #b7c0e5;          /* printed form lines */
+  --rule-strong: #8d99d0;
+  --stamp: #be2f2b;         /* serial numbers and the stamp, nothing else */
+  --wrap: 760px;
+  --display: "Bahnschrift", "Avenir Next Condensed", "Roboto Condensed", "sans-serif-condensed", "Arial Narrow", sans-serif;
+  --text: "Bahnschrift", "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, "Helvetica Neue", sans-serif;
   --ease: cubic-bezier(.4, 0, .2, 1);
-  --wrap: 880px;
 }
 * { box-sizing: border-box; margin: 0; padding: 0; }
-html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
+html { -webkit-text-size-adjust: 100%; }
+@media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
 body {
-  font-family: "Trebuchet MS", "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
-  background: var(--surface); color: var(--text);
-  font-size: 16px; line-height: 1.62; -webkit-font-smoothing: antialiased;
+  font-family: var(--text); font-size: 17px; line-height: 1.6;
+  color: var(--ink-deep); background: var(--paper);
+  -webkit-font-smoothing: antialiased; font-variant-numeric: tabular-nums;
 }
 img { max-width: 100%; height: auto; }
-a { color: var(--primary); text-underline-offset: 3px; }
-a:hover { color: var(--primary-dark); }
-:focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; border-radius: 4px; }
+a { color: var(--ink); text-decoration-thickness: 1px; text-underline-offset: 3px; }
+a:hover { text-decoration-thickness: 2px; }
+:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; border-radius: 2px; }
 
 .skip-link {
   position: absolute; left: -9999px; top: 0; z-index: 30;
-  background: var(--primary); color: #fff; padding: 10px 16px;
-  border-radius: 0 0 var(--radius-sm) 0; font-weight: 600; font-size: 14px;
+  background: var(--ink); color: #fff; padding: 10px 16px; font-weight: 600;
 }
 .skip-link:focus { left: 0; }
 
+/* A row of perforation holes, as along the tear line of a bill book. */
+.perforation {
+  height: 10px; margin: 0;
+  background: radial-gradient(circle at 5px 5px, var(--rule-strong) 2.2px, transparent 2.6px) 0 0 / 14px 10px repeat-x;
+}
+
 /* Header ---------------------------------------------------------------- */
 .site-head {
-  display: flex; align-items: center; gap: 20px; flex-wrap: wrap;
-  max-width: var(--wrap); margin: 0 auto; padding: 20px 24px 8px;
+  display: flex; align-items: center; gap: 16px 28px; flex-wrap: wrap;
+  max-width: 1120px; margin: 0 auto; padding: 18px 24px 14px;
 }
 .site-brand {
-  display: inline-flex; align-items: center; gap: 11px;
-  font-weight: 700; font-size: 17px; color: var(--primary); text-decoration: none;
+  display: inline-flex; align-items: center; gap: 10px; text-decoration: none;
+  font-family: var(--display); font-stretch: condensed; font-weight: 700; font-size: 21px;
+  color: var(--ink); letter-spacing: .01em;
 }
-.site-brand img { border-radius: 9px; display: block; }
-.site-nav { display: flex; gap: 4px; flex-wrap: wrap; margin-left: auto; }
+.site-brand img { border-radius: 8px; display: block; }
+.site-nav { display: flex; align-items: center; gap: 2px 6px; flex-wrap: wrap; margin-left: auto; }
 .site-nav a {
-  padding: 7px 14px; border-radius: 999px; text-decoration: none;
-  font-size: 14px; font-weight: 600; color: var(--muted);
-  transition: color .18s var(--ease), box-shadow .18s var(--ease);
+  padding: 6px 10px; text-decoration: none; font-size: 15px; color: var(--ink-soft);
+  border-bottom: 2px solid transparent;
 }
-.site-nav a:hover { color: var(--primary); }
-.site-nav a[aria-current="page"] { color: var(--primary); box-shadow: var(--shadow-sm); background: var(--surface); }
+.site-nav a:hover { color: var(--ink); }
+.site-nav a[aria-current="page"] { color: var(--ink); border-bottom-color: var(--ink); font-weight: 600; }
+.site-nav .nav-app {
+  margin-left: 10px; padding: 8px 16px; border: 0; border-radius: 4px;
+  background: var(--ink); color: #fff; font-weight: 600;
+}
+.site-nav .nav-app:hover { background: var(--ink-deep); color: #fff; }
 
 /* Breadcrumb ------------------------------------------------------------ */
-.crumbs { max-width: var(--wrap); margin: 0 auto; padding: 10px 24px 0; }
-.crumbs ol { list-style: none; display: flex; flex-wrap: wrap; gap: 8px; font-size: 13px; color: var(--muted); }
-.crumbs li + li::before { content: "/"; margin-right: 8px; color: #9aa3b0; }
-.crumbs a { text-decoration: none; }
-.crumbs a:hover { text-decoration: underline; }
-.crumbs [aria-current="page"] { color: var(--text); font-weight: 600; }
+.crumbs { max-width: var(--wrap); margin: 0 auto; padding: 18px 24px 0; }
+.crumbs ol { list-style: none; display: flex; flex-wrap: wrap; gap: 6px; font-size: 14px; color: var(--ink-soft); }
+.crumbs li + li::before { content: "/"; margin-right: 6px; color: var(--rule-strong); }
+.crumbs a { color: var(--ink-soft); }
+.crumbs [aria-current="page"] { color: var(--ink-deep); }
 
-/* Main ------------------------------------------------------------------ */
-.site-main { max-width: var(--wrap); margin: 0 auto; padding: 16px 24px 56px; }
-h1 {
-  font-size: clamp(28px, 5vw, 42px); line-height: 1.16; letter-spacing: -.02em;
-  color: var(--text); margin: 14px 0 0; font-weight: 700; max-width: 26ch;
-}
-.page-icon3d { margin: 18px 0 -6px; }
-.page-icon3d svg { display: block; }
-.lede { font-size: clamp(17px, 2.4vw, 20px); color: var(--muted); margin-top: 16px; max-width: 62ch; }
-h2 { font-size: 22px; margin: 44px 0 12px; letter-spacing: -.01em; color: var(--text); }
-h3 { font-size: 16px; margin: 0 0 6px; color: var(--primary); }
-p { margin: 0 0 14px; max-width: 68ch; }
-.site-main ul, .site-main ol { margin: 0 0 16px 22px; max-width: 66ch; }
-.site-main li { margin-bottom: 7px; }
+/* Pages ----------------------------------------------------------------- */
+.site-main { max-width: var(--wrap); margin: 0 auto; padding: 22px 24px 64px; }
+h1, h2, h3 { font-family: var(--display); font-stretch: condensed; color: var(--ink); line-height: 1.08; }
+h1 { font-size: clamp(36px, 6vw, 56px); font-weight: 700; letter-spacing: -.01em; margin: 10px 0 0; max-width: 20ch; }
+.lede { font-size: clamp(18px, 2.2vw, 21px); line-height: 1.5; color: var(--ink-soft); margin-top: 14px; max-width: 58ch; }
+h2 { font-size: 30px; font-weight: 700; margin: 52px 0 12px; }
+h3 { font-size: 21px; font-weight: 600; margin: 0 0 4px; }
+p { margin: 0 0 16px; max-width: 66ch; }
+.site-main ul, .site-main ol { margin: 0 0 18px 22px; max-width: 64ch; }
+.site-main li { margin-bottom: 8px; }
+.site-main li::marker { color: var(--ink); }
 strong { font-weight: 700; }
 code {
-  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: .88em;
-  background: var(--primary-tint); padding: 2px 6px; border-radius: 5px;
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: .86em;
+  background: #eef0fa; color: var(--ink); padding: 2px 6px; border-radius: 3px;
 }
+.page-icon3d { margin: 8px 0 -4px; }
+.page-icon3d svg { display: block; }
 
-.cta { display: flex; gap: 12px; flex-wrap: wrap; margin: 26px 0 8px; }
+/* Buttons --------------------------------------------------------------- */
+.cta { display: flex; gap: 12px; flex-wrap: wrap; margin: 28px 0 8px; }
 .btn {
-  display: inline-block; padding: 12px 24px; border-radius: var(--radius-sm);
-  font-weight: 700; font-size: 15px; text-decoration: none;
-  transition: transform .18s var(--ease), box-shadow .18s var(--ease);
+  display: inline-block; padding: 12px 22px; border-radius: 4px;
+  font-weight: 600; font-size: 16px; text-decoration: none; line-height: 1.2;
+  border: 2px solid var(--ink); transition: background .15s var(--ease), color .15s var(--ease);
 }
-.btn-primary { background: var(--primary); color: #fff; box-shadow: var(--shadow-sm); }
-.btn-primary:hover { background: var(--primary-dark); color: #fff; transform: translateY(-1px); }
-.btn-secondary { background: var(--surface); color: var(--primary); box-shadow: var(--shadow-sm); }
-.btn-secondary:hover { transform: translateY(-1px); }
+.btn-primary { background: var(--ink); color: #fff; }
+.btn-primary:hover { background: var(--ink-deep); border-color: var(--ink-deep); color: #fff; }
+.btn-secondary { background: transparent; color: var(--ink); }
+.btn-secondary:hover { background: #eef0fa; }
 
+/* Tables: ruled like a bill's particulars ------------------------------- */
+.table-wrap { overflow-x: auto; margin: 6px 0 22px; -webkit-overflow-scrolling: touch; }
+table { border-collapse: collapse; width: 100%; min-width: 460px; font-size: 15.5px; }
+th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--rule); vertical-align: top; }
+thead th { font-family: var(--display); font-stretch: condensed; font-size: 16px; font-weight: 600; color: var(--ink); border-bottom: 2px solid var(--ink); }
+tbody th { font-weight: 600; color: var(--ink-deep); }
+td code { white-space: nowrap; }
 
-/* min-width, not just overflow: with width:100% alone the table squeezed itself
-   into a phone's width and clipped the last column instead of scrolling. */
-table { border-collapse: collapse; width: 100%; min-width: 460px; font-size: 14.5px; margin: 4px 0 18px; }
-.table-wrap { overflow-x: auto; margin-bottom: 18px; -webkit-overflow-scrolling: touch; }
-th, td { text-align: left; padding: 10px 14px; border-bottom: 1px solid rgba(17, 24, 39, .1); vertical-align: top; }
-thead th { font-size: 12.5px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); font-weight: 700; }
-tbody th { font-weight: 700; color: var(--text); }
-
-.note { background: var(--primary-tint); border-radius: var(--radius-sm); padding: 16px 20px; margin: 22px 0; }
+/* A note: the yellow copy, laid on the page. */
+.note { background: var(--yellow); padding: 16px 20px; margin: 24px 0; border-left: 4px solid var(--ink); }
 .note p:last-child { margin-bottom: 0; }
 
-/* Footer ---------------------------------------------------------------- */
-.site-foot { border-top: 1px solid rgba(17, 24, 39, .1); margin-top: 24px; }
+/* Footer: the bill book's back cover ------------------------------------ */
+.site-foot { background: var(--ink); color: #e4e7f6; margin-top: 40px; }
+.site-foot .perforation { background-color: var(--paper); background-image: radial-gradient(circle at 5px 5px, var(--ink) 2.2px, transparent 2.6px); }
 .foot-cols {
-  max-width: var(--wrap); margin: 0 auto; padding: 40px 24px 8px;
-  display: grid; gap: 28px; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  max-width: 1120px; margin: 0 auto; padding: 40px 24px 8px;
+  display: grid; gap: 28px; grid-template-columns: 1.4fr 1fr;
 }
-.foot-cols h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 12px; }
-.foot-cols p { font-size: 14px; color: var(--muted); margin-bottom: 16px; }
-.foot-cols ul { list-style: none; margin: 0; }
-.foot-cols li { margin-bottom: 8px; font-size: 14.5px; }
-.foot-cols a { text-decoration: none; }
+.foot-cols h2 { font-size: 22px; color: #fff; margin: 0 0 10px; }
+.foot-cols p { font-size: 15px; color: #cfd4ee; margin-bottom: 18px; max-width: 42ch; }
+.foot-cols ul { list-style: none; columns: 2; column-gap: 24px; }
+.foot-cols li { margin-bottom: 8px; font-size: 15px; break-inside: avoid; }
+.foot-cols a { color: #fff; text-decoration: none; }
 .foot-cols a:hover { text-decoration: underline; }
-.foot-legal {
-  max-width: var(--wrap); margin: 0 auto; padding: 20px 24px 36px;
-  font-size: 13px; color: var(--muted);
-}
+.site-foot .btn-primary { background: #fff; color: var(--ink); border-color: #fff; }
+.site-foot .btn-primary:hover { background: var(--yellow); border-color: var(--yellow); color: var(--ink-deep); }
+.foot-legal { max-width: 1120px; margin: 0 auto; padding: 18px 24px 32px; font-size: 14px; color: #cfd4ee; }
 
-@media (max-width: 560px) {
-  .site-head { padding-bottom: 4px; gap: 10px; }
-  /* One swipeable row instead of two rows of pills pushing the page down. */
+/* Blog ------------------------------------------------------------------ */
+/* Posts are entries in a ledger: date in the left column, the entry beside it. */
+.post-list { list-style: none; margin: 18px 0 0 !important; max-width: none !important; border-top: 2px solid var(--ink); }
+.post-list li { margin: 0 !important; border-bottom: 1px solid var(--rule); }
+.post-entry {
+  display: grid; grid-template-columns: 7.5rem 56px 1fr; gap: 4px 18px; align-items: start;
+  padding: 20px 4px; text-decoration: none; color: var(--ink-deep);
+}
+.post-entry:hover .post-entry-title { text-decoration: underline; }
+.post-entry time { font-size: 14px; color: var(--ink-soft); padding-top: 4px; }
+.post-entry-icon svg { display: block; }
+.post-entry .post-entry-title { font-family: var(--display); font-stretch: condensed; font-size: 23px; font-weight: 600; line-height: 1.15; color: var(--ink); display: block; margin: 0; }
+.post-entry-desc { display: block; font-size: 15.5px; color: var(--ink-soft); margin-top: 4px; max-width: 60ch; }
+.post-entry-time { display: block; font-size: 14px; color: var(--ink-soft); margin-top: 6px; }
+.post-feed-note { margin-top: 22px; font-size: 15px; color: var(--ink-soft); }
+
+.post .post-meta { display: flex; gap: 6px 18px; flex-wrap: wrap; margin: 12px 0 0; font-size: 14.5px; color: var(--ink-soft); }
+.post h1 { max-width: 24ch; }
+.post .formula {
+  font-family: var(--display); font-stretch: condensed; font-size: 22px; color: var(--ink);
+  border-top: 2px solid var(--ink); border-bottom: 1px solid var(--rule); padding: 10px 2px; display: block; max-width: 30ch;
+}
+.post table { min-width: 0; max-width: 420px; }
+.post table td { text-align: right; }
+.post-cta { margin: 40px 0 0; padding: 26px 24px; background: var(--pink); border-left: 4px solid var(--ink); }
+.post-cta h2 { margin: 0 0 6px; font-size: 26px; }
+.post-cta p { margin: 0 0 16px; }
+.post-more { margin-top: 48px; }
+.post-more h2 { margin-top: 0; }
+
+.section-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px 16px; flex-wrap: wrap; }
+.section-link { font-weight: 600; font-size: 16px; }
+
+/* Small screens ---------------------------------------------------------- */
+@media (max-width: 640px) {
+  body { font-size: 16.5px; }
+  .site-head { padding: 14px 18px 10px; gap: 10px; }
+  /* One swipeable row of sections; the app button stays first in reach. */
   .site-nav {
-    margin: 0 -24px; padding: 4px 24px 8px; width: calc(100% + 48px);
-    flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch;
+    margin: 0 -18px; padding: 2px 18px 6px; width: calc(100% + 36px);
+    flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none;
   }
   .site-nav::-webkit-scrollbar { display: none; }
   .site-nav a { white-space: nowrap; flex: none; }
-  /* The app button stays in the header row itself, always visible. */
-  .site-nav .nav-app { order: -1; }
+  .site-nav .nav-app { order: -1; margin-left: 0; margin-right: 6px; }
+  .crumbs, .site-main { padding-left: 18px; padding-right: 18px; }
+  .foot-cols { grid-template-columns: 1fr; }
+  .post-entry { grid-template-columns: 48px 1fr; }
+  .post-entry time { grid-column: 2; order: 2; padding-top: 0; }
+  .post-entry-icon { grid-row: span 2; }
+  .post-entry-icon svg { width: 44px; height: 44px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { transition-duration: .001ms !important; scroll-behavior: auto !important; }
+  *, *::before, *::after { animation-duration: .001ms !important; transition-duration: .001ms !important; }
 }
 
-/* Visually hidden, still read by screen readers — used for table captions that
-   would be redundant next to the heading above them. */
+/* Visually hidden, still read by screen readers. */
 .sr-only {
   position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
   overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
 }
 
 /* 404 ------------------------------------------------------------------- */
-.notfound { text-align: center; padding: 40px 0 20px; }
-.notfound h1 { margin: 0 auto; max-width: 16ch; }
-.notfound .lede { margin: 16px auto 0; }
-.notfound .cta { justify-content: center; }
-.notfound .code { font-size: 15px; font-weight: 700; letter-spacing: .18em; color: var(--primary); text-transform: uppercase; }
-.notfound ul { display: inline-block; text-align: left; margin-top: 8px; }
-/* The page is centred, but a paragraph of prose inside it should not be. */
-.notfound .note { text-align: left; max-width: 62ch; margin-left: auto; margin-right: auto; }
+.notfound { padding: 30px 0 10px; }
+.notfound .code { font-family: var(--display); font-stretch: condensed; font-size: 18px; font-weight: 700; color: var(--stamp); }
+.notfound ul { margin-top: 8px; }
 
-/* "Open the app" — the one action every page offers, at the end of the nav. */
-.site-nav .nav-app {
-  background: var(--primary); color: #fff; box-shadow: var(--shadow-sm);
-  margin-left: 6px;
+/* Dark: the carbon sheet itself ------------------------------------------ */
+/* Turn the bill book over and the carbon paper is underneath: deep blue-black,
+   with the writing showing through pale. The copies become dim pink and
+   mustard; the stamp stays red, a little brighter so it reads at night. */
+:root { color-scheme: light; --ink-fill: var(--ink); --code-bg: #eef0fa; }
+[data-theme="dark"] {
+  color-scheme: dark;
+  --paper: #12163a;
+  --pink: #35203a;
+  --yellow: #353016;
+  --ink: #b3bcff;
+  --ink-deep: #e8eaf8;
+  --ink-soft: #b0b6da;
+  --rule: #343d7c;
+  --rule-strong: #5865ad;
+  --stamp: #ff7368;
+  --ink-fill: #3c49b8;
+  --code-bg: #232a5c;
 }
-.site-nav .nav-app:hover { background: var(--primary-dark); color: #fff; }
-/* Landing page only (body.home). Kept out of site.css so the guide pages stay small. */
-/* ===================== Landing page (body.home) ===================== */
-.home { --wrap: 1120px; }
-.home .site-main { padding-top: 8px; }
-.home h1 { max-width: 20ch; margin-top: 10px; font-size: clamp(30px, 5.2vw, 52px); }
-.eyebrow {
-  display: inline-block; font-size: 12.5px; font-weight: 700; letter-spacing: .08em;
-  text-transform: uppercase; color: var(--primary); background: var(--primary-tint);
-  padding: 6px 12px; border-radius: 999px; margin: 0;
+[data-theme="dark"] .skip-link, [data-theme="dark"] .site-nav .nav-app,
+[data-theme="dark"] .btn-primary { background: var(--ink-fill); border-color: var(--ink-fill); color: #fff; }
+[data-theme="dark"] .site-nav .nav-app:hover, [data-theme="dark"] .btn-primary:hover { background: #4b58cc; border-color: #4b58cc; color: #fff; }
+[data-theme="dark"] code { background: var(--code-bg); }
+[data-theme="dark"] .btn-secondary:hover { background: var(--code-bg); }
+[data-theme="dark"] .site-foot { background: #0b0e26; border-top: 1px solid var(--rule); }
+[data-theme="dark"] .site-foot .perforation { background-image: radial-gradient(circle at 5px 5px, #0b0e26 2.2px, transparent 2.6px); }
+[data-theme="dark"] .site-foot .btn-primary { background: #e8eaf8; border-color: #e8eaf8; color: #1a2150; }
+[data-theme="dark"] .site-foot .btn-primary:hover { background: #f5e8a3; border-color: #f5e8a3; color: #1a2150; }
+
+.theme-toggle {
+  display: inline-grid; place-items: center; width: 38px; height: 38px; margin-left: 4px;
+  border: 1px solid var(--rule); border-radius: 8px; background: transparent; color: var(--ink); cursor: pointer;
 }
-.btn-lg { padding: 15px 28px; font-size: 16px; }
-.btn-light { background: #fff; color: var(--primary); }
-.btn-light:hover { color: var(--primary-dark); transform: translateY(-1px); }
+.theme-toggle:hover { border-color: var(--ink); }
+.theme-toggle[hidden] { display: none; }
+.theme-toggle .t-sun { display: none; }
+[data-theme="dark"] .theme-toggle .t-sun { display: block; }
+[data-theme="dark"] .theme-toggle .t-moon { display: none; }
+/* Home page only (body.home). The hero is a bill; the sections below read
+   like the pages of the same book: ruled rows, a yellow copy, the last page. */
+.home { --wrap: 980px; }
+.home .site-main { padding-top: 30px; }
+.home section { margin: 0 0 72px; }
+.home h2 { margin-top: 0; }
+.section-intro { color: var(--ink-soft); font-size: 18px; max-width: 58ch; margin-bottom: 22px; }
+.btn-lg { padding: 14px 26px; font-size: 17px; }
 
-.hero {
-  display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, .95fr);
-  gap: 48px; align-items: center; padding: 28px 0 40px;
+/* The bill ------------------------------------------------------------ */
+/* Two copies show beneath the original, offset down and right, the way a
+   bill book's pink and yellow sheets peek out from under the white one. */
+.bill-stack { position: relative; margin: 0 22px 22px 0; }
+.bill-stack::before, .bill-stack::after {
+  content: ""; position: absolute; inset: 0; border-radius: 3px;
 }
-.hero-proof { list-style: none; display: flex; flex-wrap: wrap; gap: 8px 20px; margin: 18px 0 0 !important; }
-.hero-proof li { font-size: 14px; color: var(--muted); font-weight: 600; margin: 0; }
-.hero-proof li::before { content: "\2713"; color: #15803d; font-weight: 800; margin-right: 7px; }
-
-/* The sample document */
-.hero-doc { position: relative; padding: 18px; }
-.doc-sheet {
-  background: #fff; border-radius: 14px; padding: 22px 22px 18px; font-size: 11px; line-height: 1.45;
-  color: #1f2937; box-shadow: 0 30px 60px -20px rgba(31, 78, 121, .35), 0 8px 18px rgba(17, 24, 39, .08);
-  transform: rotate(-1.2deg); transition: transform .4s var(--ease);
+.bill-stack::after { background: var(--yellow); transform: translate(22px, 22px) rotate(.6deg); }
+.bill-stack::before { background: var(--pink); transform: translate(11px, 11px) rotate(.3deg); z-index: 1; }
+.bill {
+  position: relative; z-index: 2; background: var(--paper);
+  border: 1px solid var(--rule); border-radius: 3px;
+  padding: 26px clamp(20px, 4vw, 44px) 34px;
+  box-shadow: 0 1px 0 var(--rule);
 }
-.hero-doc:hover .doc-sheet { transform: rotate(0); }
-.doc-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding-bottom: 12px; border-bottom: 2px solid var(--primary); }
-.doc-logo {
-  width: 34px; height: 34px; border-radius: 9px; background: var(--primary); color: #fff;
-  display: grid; place-items: center; font-weight: 800; font-size: 13px; margin-bottom: 6px;
+/* Perforated top edge: where the original was torn from the book. */
+.bill::before {
+  content: ""; position: absolute; left: 0; right: 0; top: -1px; height: 10px;
+  background: radial-gradient(circle at 5px 0, var(--rule-strong) 2.4px, transparent 2.8px) 0 0 / 14px 10px repeat-x;
 }
-.doc-biz { font-weight: 800; font-size: 13px; color: var(--primary); }
-.doc-small { color: #6b7280; font-size: 10px; }
-.doc-title { font-weight: 800; font-size: 15px; letter-spacing: .06em; color: var(--primary); text-align: right; line-height: 1.15; }
-.doc-meta { display: flex; justify-content: space-between; gap: 10px; padding: 9px 0; color: #4b5563; }
-.doc-party { background: #f3f6fa; border-radius: 8px; padding: 7px 10px; font-weight: 700; margin-bottom: 10px; }
-.doc-label { display: block; font-size: 9px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: #6b7280; }
-.doc-table { min-width: 0; font-size: 10.5px; margin: 0 0 8px; }
-.doc-table th { background: var(--primary); color: #fff; font-size: 9px; padding: 6px 7px; letter-spacing: .05em; }
-.doc-table td { padding: 6px 7px; border-bottom: 1px solid #eef0f3; }
-.doc-table th:not(:first-child), .doc-table td:not(:first-child) { text-align: right; white-space: nowrap; }
-.doc-table i { font-style: normal; font-size: 8.5px; font-weight: 700; color: var(--primary); background: var(--primary-tint); border-radius: 999px; padding: 1px 6px; margin-right: 6px; }
-.doc-totals { margin-left: auto; width: 62%; }
-.doc-totals div { display: flex; justify-content: space-between; padding: 3px 0; color: #4b5563; }
-.doc-totals .doc-grand { border-top: 2px solid var(--primary); margin-top: 3px; padding-top: 6px; font-weight: 800; font-size: 12.5px; color: var(--primary); }
-.doc-foot { display: flex; justify-content: space-between; align-items: flex-end; margin-top: 14px; }
-.doc-qr {
-  width: 44px; height: 44px; border-radius: 4px; opacity: .8;
-  background:
-    linear-gradient(90deg, #111 50%, transparent 0) 0 0 / 8px 8px,
-    linear-gradient(#111 50%, transparent 0) 0 0 / 8px 8px;
+.bill-top {
+  display: flex; justify-content: space-between; align-items: flex-start; gap: 16px;
+  border-bottom: 2px solid var(--ink); padding: 8px 0 12px; margin-bottom: 26px;
 }
-.doc-sign { border-top: 1px solid #9ca3af; padding-top: 4px; font-size: 9.5px; color: #6b7280; min-width: 110px; text-align: center; }
-.doc-chip {
-  position: absolute; font-weight: 800; font-size: 12px; padding: 8px 14px; border-radius: 999px;
-  box-shadow: 0 10px 24px -8px rgba(17, 24, 39, .35); background: #fff;
+.bill-issuer { margin: 0; line-height: 1.3; }
+.bill-issuer strong { display: block; font-family: var(--display); font-stretch: condensed; font-size: 22px; color: var(--ink); }
+.bill-issuer span { font-size: 14.5px; color: var(--ink-soft); }
+/* The serial a numbering machine prints in red on every leaf. */
+.bill-serial {
+  margin: 0; font-family: var(--display); font-stretch: condensed; font-weight: 700;
+  font-size: 30px; color: var(--stamp); letter-spacing: .04em; line-height: 1;
 }
-.chip-pdf { top: 4px; right: 0; color: #b91c1c; }
-.chip-wa { top: 52%; left: -8px; color: #fff; background: #15803d; }
+.bill-serial span { font-size: 16px; font-weight: 600; letter-spacing: 0; margin-right: 2px; }
 
-/* Sections */
-.home section { margin: 0 0 64px; }
-.section-title { font-size: clamp(24px, 3.4vw, 32px); margin: 0 0 8px; }
-.section-lede { color: var(--muted); font-size: 17px; margin: 0 0 24px; max-width: 64ch; }
-.band { background: #f2f5f9; border-radius: 24px; padding: 40px 36px; box-shadow: var(--shadow-sm); }
-
-.type-grid { list-style: none; margin: 0 !important; display: grid; gap: 14px; grid-template-columns: repeat(5, minmax(0, 1fr)); max-width: none !important; }
-.type-grid li { background: #fff; border-radius: var(--radius-sm); padding: 18px 16px; margin: 0; box-shadow: 0 1px 2px rgba(17, 24, 39, .06); }
-.type-grid h3 { font-size: 15px; margin: 10px 0 4px; color: var(--text); }
-.type-grid p { font-size: 13.5px; color: var(--muted); margin: 0; }
-.type-tag { display: inline-block; font-size: 11px; font-weight: 800; letter-spacing: .06em; color: var(--primary); background: var(--primary-tint); border-radius: 6px; padding: 3px 8px; }
-
-.feature-grid { display: grid; gap: 18px; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 22px; }
-.feature { background: var(--surface); border-radius: var(--radius); padding: 24px; box-shadow: var(--shadow-md); display: flex; flex-direction: column; }
-.feature h3 { font-size: 17px; color: var(--text); margin: 12px 0 6px; }
-.feature p { font-size: 14.5px; color: var(--muted); margin: 0 0 12px; flex: 1; }
-.feature a { font-weight: 700; font-size: 14px; text-decoration: none; }
-.feature a:hover { text-decoration: underline; }
-/* 3D icons (src/app/09b-icons-3d.js), set straight on the card. */
-.feature-icon { width: 60px; height: 60px; margin: -4px 0 0 -4px; }
-.feature-icon svg, .type-icon svg { display: block; transition: transform .3s var(--ease); }
-.feature:hover .feature-icon svg, .type-grid li:hover .type-icon svg { transform: translateY(-3px) rotate(-2deg); }
-.type-icon { margin: -6px 0 6px -6px; }
-
-.steps { list-style: none; margin: 18px 0 0 !important; display: grid; gap: 18px; grid-template-columns: repeat(3, minmax(0, 1fr)); max-width: none !important; }
-.steps li { margin: 0; background: #fff; border-radius: var(--radius-sm); padding: 22px; }
-.steps h3 { font-size: 16px; color: var(--text); margin: 12px 0 4px; }
-.steps p { font-size: 14.5px; color: var(--muted); margin: 0; }
-.step-num { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: var(--primary); color: #fff; font-weight: 800; }
-
-.privacy-band {
-  display: flex; align-items: center; justify-content: space-between; gap: 24px; flex-wrap: wrap;
-  background: linear-gradient(135deg, var(--primary) 0%, #2d6aa3 100%); color: #fff;
-  border-radius: 24px; padding: 36px;
+.bill h1 {
+  font-size: clamp(44px, 8.4vw, 88px); line-height: .96; letter-spacing: -.015em;
+  max-width: 12ch; margin: 0;
 }
-.privacy-band h2 { color: #fff; margin: 0 0 8px; font-size: 24px; }
-.privacy-band p { color: rgba(255, 255, 255, .9); margin: 0; }
+.bill-lede { font-size: clamp(17px, 2vw, 20px); color: var(--ink-soft); max-width: 54ch; margin: 18px 0 26px; }
 
-.faq { max-width: 760px; margin-top: 18px; }
-.faq details { background: var(--surface); border-radius: var(--radius-sm); box-shadow: var(--shadow-sm); margin-bottom: 12px; padding: 0 20px; }
-.faq summary { cursor: pointer; font-weight: 700; padding: 16px 0; list-style: none; display: flex; justify-content: space-between; gap: 12px; }
+.particulars { min-width: 0; max-width: 640px; font-size: 16px; margin-bottom: 26px; }
+.particulars th, .particulars td { padding: 9px 4px; }
+.particulars thead th { font-size: 15px; }
+.particulars th:last-child, .particulars td:last-child { text-align: right; width: 7.5em; white-space: nowrap; }
+.particulars tfoot th, .particulars tfoot td {
+  font-family: var(--display); font-stretch: condensed; font-size: 22px; font-weight: 700;
+  color: var(--ink); border-top: 2px solid var(--ink); border-bottom: 3px double var(--ink);
+}
+.bill-actions { display: flex; flex-wrap: wrap; gap: 12px; }
+
+/* The rubber stamp: the one red mark, and the one moving thing on the page. */
+.stamp {
+  position: absolute; right: clamp(16px, 5vw, 56px); top: 46%;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  padding: 10px 20px 12px; border: 4px solid var(--stamp); border-radius: 8px;
+  color: var(--stamp); text-transform: uppercase; font-family: var(--display); font-stretch: condensed;
+  transform: rotate(-11deg); opacity: .86; mix-blend-mode: multiply; pointer-events: none;
+  box-shadow: inset 0 0 0 2px var(--paper), inset 0 0 0 4px var(--stamp);
+}
+.stamp-big { font-size: 46px; font-weight: 700; line-height: 1; letter-spacing: .08em; }
+.stamp-small { font-size: 15px; font-weight: 600; letter-spacing: .14em; margin-top: 4px; }
+@media (prefers-reduced-motion: no-preference) {
+  .stamp { animation: stamp-down .55s cubic-bezier(.2, .9, .3, 1.25) .5s both; }
+  @keyframes stamp-down {
+    from { opacity: 0; transform: rotate(-11deg) scale(1.6); }
+    60% { opacity: .9; transform: rotate(-11deg) scale(.96); }
+    to { opacity: .86; transform: rotate(-11deg) scale(1); }
+  }
+}
+
+/* Five forms: ruled rows, name and code, what it is for ----------------- */
+.form-rows { list-style: none; margin: 0 !important; max-width: none !important; border-top: 2px solid var(--ink); }
+.form-rows li {
+  display: grid; grid-template-columns: 52px minmax(12rem, 1fr) 2fr; align-items: center; gap: 4px 18px;
+  margin: 0 !important; padding: 12px 4px; border-bottom: 1px solid var(--rule);
+}
+.form-icon svg { display: block; }
+.form-name strong { font-family: var(--display); font-stretch: condensed; font-size: 22px; color: var(--ink); font-weight: 600; }
+.form-code { font-size: 13px; font-weight: 700; color: var(--ink-soft); border: 1px solid var(--rule-strong); border-radius: 3px; padding: 1px 6px; margin-left: 6px; vertical-align: 3px; }
+.form-what { color: var(--ink-soft); }
+
+/* What the book keeps: term on the left, entry on the right ------------- */
+.ledger-rows { border-top: 2px solid var(--ink); }
+.ledger-rows > div { display: grid; grid-template-columns: minmax(13rem, 1fr) 2.2fr; gap: 6px 24px; padding: 16px 4px; border-bottom: 1px solid var(--rule); }
+.ledger-rows dt {
+  display: flex; align-items: center; gap: 12px;
+  font-family: var(--display); font-stretch: condensed; font-size: 22px; font-weight: 600; color: var(--ink);
+}
+.ledger-rows dt svg { flex: none; }
+.ledger-rows dd { color: var(--ink-deep); align-self: center; max-width: 60ch; }
+.ledger-rows dd a { white-space: nowrap; margin-left: 4px; }
+
+/* Three steps: numbered, because they are a sequence -------------------- */
+.steps { list-style: none; margin: 0 !important; max-width: none !important; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0; border-top: 2px solid var(--ink); }
+.steps li { margin: 0 !important; padding: 18px 22px 8px 0; }
+.steps li + li { padding-left: 22px; border-left: 1px solid var(--rule); }
+.step-no {
+  display: block; font-family: var(--display); font-stretch: condensed; font-weight: 700;
+  font-size: 56px; line-height: 1; color: var(--stamp); margin-bottom: 8px;
+}
+.steps p { color: var(--ink-soft); margin: 0; }
+
+/* The yellow copy: what stays with you ---------------------------------- */
+.copy-sheet { background: var(--yellow); padding: 30px clamp(20px, 4vw, 40px); border-left: 4px solid var(--ink); }
+.copy-sheet h2 { margin-bottom: 8px; }
+.copy-sheet p { margin-bottom: 10px; }
+.copy-sheet a { font-weight: 600; }
+
+/* Questions ------------------------------------------------------------- */
+.faq { border-top: 2px solid var(--ink); max-width: 760px; }
+.faq details { border-bottom: 1px solid var(--rule); }
+.faq summary {
+  cursor: pointer; list-style: none; display: flex; justify-content: space-between; gap: 16px;
+  padding: 16px 4px; font-family: var(--display); font-stretch: condensed; font-size: 21px; font-weight: 600; color: var(--ink);
+}
 .faq summary::-webkit-details-marker { display: none; }
-.faq summary::after { content: "+"; color: var(--primary); font-size: 20px; line-height: 1; transition: transform .2s var(--ease); }
-.faq details[open] summary::after { transform: rotate(45deg); }
-.faq details p { color: var(--muted); padding-bottom: 16px; margin: 0; }
+.faq summary::after { content: "+"; font-size: 26px; line-height: .9; color: var(--ink); flex: none; }
+.faq details[open] summary::after { content: "\2212"; }
+.faq details p { padding: 0 4px 16px; margin: 0; color: var(--ink-deep); }
 
-.final-cta { text-align: center; padding: 20px 0 10px; }
-.final-cta h2 { margin: 0 auto 8px; font-size: clamp(24px, 3.6vw, 34px); max-width: 24ch; }
-.final-cta p { margin: 0 auto 22px; color: var(--muted); }
+/* The last page --------------------------------------------------------- */
+.last-page { text-align: left; border-top: 2px solid var(--ink); padding-top: 28px; }
+.last-page h2 { font-size: clamp(34px, 5vw, 48px); margin-bottom: 8px; }
+.last-page p { color: var(--ink-soft); margin-bottom: 20px; }
 
-@media (max-width: 960px) {
-  .hero { grid-template-columns: 1fr; gap: 20px; }
-  .hero-doc { max-width: 520px; }
-  .type-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .feature-grid, .steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (max-width: 760px) {
+  .form-rows li { grid-template-columns: 44px 1fr; }
+  .form-rows .form-what { grid-column: 2; }
+  .form-icon svg { width: 40px; height: 40px; }
+  .ledger-rows > div { grid-template-columns: 1fr; }
+  .steps { grid-template-columns: 1fr; }
+  .steps li, .steps li + li { padding: 16px 0 12px; border-left: 0; }
+  .steps li + li { border-top: 1px solid var(--rule); }
 }
-@media (max-width: 600px) {
-  .home section { margin-bottom: 44px; }
-  .band, .privacy-band { padding: 26px 18px; border-radius: 18px; }
-  .type-grid, .feature-grid, .steps { grid-template-columns: 1fr; }
-  .hero-doc { padding: 10px 4px; }
-  .doc-sheet { padding: 16px 14px; transform: none; }
-  .chip-pdf { top: -12px; right: 12px; }
-  .btn-lg { width: 100%; text-align: center; }
-  .site-nav .nav-app { margin-left: 0; }
+@media (max-width: 560px) {
+  .home section { margin-bottom: 56px; }
+  .bill-stack { margin: 0 12px 12px 0; }
+  .bill-stack::after { transform: translate(12px, 12px) rotate(.6deg); }
+  .bill-stack::before { transform: translate(6px, 6px) rotate(.3deg); }
+  .bill { padding: 20px 18px 26px; }
+  .bill-serial { font-size: 24px; }
+  /* On a phone the stamp sits in the flow, under the total on the right —
+     where a stamp goes on a real bill — so it never covers the buttons. */
+  .bill { display: flex; flex-direction: column; }
+  .bill-actions { order: 2; }
+  .stamp { position: relative; top: auto; right: auto; order: 1; align-self: flex-end; margin: 18px 14px 40px 0; padding: 6px 12px 8px; border-width: 3px; }
+  .stamp-big { font-size: 30px; }
+  .stamp-small { font-size: 11px; }
+  .particulars { font-size: 15px; }
+  .particulars th:last-child, .particulars td:last-child { width: 4.8em; }
+  .particulars tfoot th, .particulars tfoot td { font-size: 19px; }
+  .bill-actions .btn-lg { width: 100%; text-align: center; }
 }
+
+/* On the dark sheet the stamp ink sits on top rather than soaking in. */
+[data-theme="dark"] .stamp { mix-blend-mode: screen; }
 </style>
 <script type="application/ld+json">
 {
@@ -396,79 +518,74 @@ tbody th { font-weight: 700; color: var(--text); }
     <a href="./customers/">Customers</a>
     <a href="./products/">Products</a>
     <a href="./offline/">Offline & install</a>
+    <a href="./blog/">Blog</a>
     <a href="./privacy/">Privacy</a>
     <a class="nav-app" href="./app/">Open the app</a>
+    <button class="theme-toggle" type="button" aria-label="Switch to dark mode" hidden><svg class="t-moon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1111.2 3a7 7 0 009.8 9.8z"/></svg><svg class="t-sun" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg></button>
   </nav>
 </header>
+<div class="perforation" aria-hidden="true"></div>
 
 
 
 <main id="main" class="site-main">
-<section class="hero" aria-labelledby="hero-title">
-  <div class="hero-copy">
-    <p class="eyebrow">Free · No account · Works offline</p>
-    <h1 id="hero-title">Proforma invoices, purchase orders and quotations — made in your browser.</h1>
-    <p class="lede">Pick a customer, add products from your price list, and get a clean A4 document as a PDF, an image, a printout or a WhatsApp message. Your data never leaves your device.</p>
-    <div class="cta">
-      <a class="btn btn-primary btn-lg" href="./app/">Open the app — it's free</a>
-      <a class="btn btn-secondary btn-lg" href="#how">See how it works</a>
-    </div>
-    <ul class="hero-proof" aria-label="Highlights">
-      <li>No sign-up</li>
-      <li>Installs on phone &amp; desktop</li>
-      <li>Nothing uploaded</li>
-    </ul>
-  </div>
+<!-- The home page is a bill. The white original sits on its pink and yellow
+     copies; the headline is written where the particulars go; and what you get
+     is itemised, each line at 0.00, adding up to a total of Rs 0.00. -->
+<section class="bill-hero" aria-labelledby="hero-title">
+  <div class="bill-stack">
+    <div class="bill">
+      <div class="bill-top">
+        <p class="bill-issuer">
+          <strong>PI &amp; PO Maker</strong>
+          <span>Bill book for small businesses</span>
+        </p>
+        <p class="bill-serial"><span>No.</span> 0142</p>
+      </div>
 
-  <!-- A sample document drawn in HTML: it weighs a few hundred bytes, stays
-       sharp at any size and needs no screenshot kept in sync with the app. -->
-  <div class="hero-doc" aria-hidden="true">
-    <div class="doc-sheet">
-      <div class="doc-head">
-        <div>
-          <div class="doc-logo">DJ</div>
-          <div class="doc-biz">Deep Jyoti Traders</div>
-          <div class="doc-small">Lalitpur · PAN 601234567</div>
-        </div>
-        <div class="doc-title">PROFORMA<br>INVOICE</div>
-      </div>
-      <div class="doc-meta">
-        <span>Invoice # <b>2026-0142</b></span>
-        <span>Date <b>27 Nov 2026</b></span>
-      </div>
-      <div class="doc-party"><span class="doc-label">Customer</span>Sajilo Nirman Pvt. Ltd.</div>
-      <table class="doc-table">
-        <thead><tr><th>Description</th><th>Qty</th><th>Rate</th><th>Amount</th></tr></thead>
+      <h1 id="hero-title">Your bill book, without the book.</h1>
+      <p class="bill-lede">Make proforma invoices, quotations, purchase orders, tax invoices and delivery notes on your phone or computer. Send them as a PDF, print them, or share them on WhatsApp. Everything stays on your device.</p>
+
+      <table class="particulars">
+        <caption class="sr-only">What you get, and what it costs</caption>
+        <thead>
+          <tr><th scope="col">Particulars</th><th scope="col">Rs</th></tr>
+        </thead>
         <tbody>
-          <tr><td><i>PVC</i>110mm Elbow</td><td>120</td><td>212.00</td><td>25,440.00</td></tr>
-          <tr><td><i>PVC</i>4" Pipe, 6 m</td><td>40</td><td>1,180.00</td><td>47,200.00</td></tr>
-          <tr><td><i>CPVC</i>1" Tee</td><td>200</td><td>58.50</td><td>11,700.00</td></tr>
+          <tr><td>Proforma invoices and quotations</td><td>0.00</td></tr>
+          <tr><td>Purchase orders, tax invoices and delivery notes</td><td>0.00</td></tr>
+          <tr><td>VAT worked out by product category</td><td>0.00</td></tr>
+          <tr><td>PDF, print and WhatsApp</td><td>0.00</td></tr>
+          <tr><td>Works offline, with no account</td><td>0.00</td></tr>
         </tbody>
+        <tfoot>
+          <tr><th scope="row">Total</th><td>Rs 0.00</td></tr>
+        </tfoot>
       </table>
-      <div class="doc-totals">
-        <div><span>Subtotal</span><span>84,340.00</span></div>
-        <div><span>VAT 13%</span><span>10,964.20</span></div>
-        <div class="doc-grand"><span>Total</span><span>NPR 95,304.20</span></div>
+
+      <div class="bill-actions">
+        <a class="btn btn-primary btn-lg" href="./app/">Open the app</a>
+        <a class="btn btn-secondary btn-lg" href="#how">See how it works</a>
       </div>
-      <div class="doc-foot">
-        <div class="doc-qr"></div>
-        <div class="doc-sign">Authorised signatory</div>
+
+      <div class="stamp" aria-hidden="true">
+        <span class="stamp-big">Free</span>
+        <span class="stamp-small">No sign-up</span>
       </div>
     </div>
-    <div class="doc-chip chip-pdf">PDF</div>
-    <div class="doc-chip chip-wa">WhatsApp</div>
   </div>
 </section>
 
-<section class="band" aria-labelledby="types-title">
-  <h2 id="types-title" class="section-title">Five documents, one product list</h2>
-  <p class="section-lede">Each type keeps its own number series and validity period. A quotation converts into an invoice without retyping a line.</p>
-  <ul class="type-grid">
-    <li><div class="type-icon"><svg class="ico3d" width="64" height="64" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><defs>
-<linearGradient id="i3d1-nv" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4a8ccc"/><stop offset="1" stop-color="#173f66"/></linearGradient>
-<linearGradient id="i3d1-nvl" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#9cc3ea"/><stop offset="1" stop-color="#5b8dc0"/></linearGradient>
-<linearGradient id="i3d1-pp" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#dbe6f2"/></linearGradient>
-<linearGradient id="i3d1-ed" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#a9bfd6"/><stop offset="1" stop-color="#6f8daf"/></linearGradient>
+<section class="forms" aria-labelledby="forms-title">
+  <h2 id="forms-title">Five forms in one book</h2>
+  <p class="section-intro">Each has its own number series. A quotation becomes a proforma or a tax invoice, and a tax invoice becomes a delivery note, without retyping a line.</p>
+  <ul class="form-rows">
+    <li>
+      <span class="form-icon"><svg class="ico3d" width="44" height="44" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><defs>
+<linearGradient id="i3d1-nv" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5d6ad2"/><stop offset="1" stop-color="#1c2468"/></linearGradient>
+<linearGradient id="i3d1-nvl" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#b4bcef"/><stop offset="1" stop-color="#6e7bcc"/></linearGradient>
+<linearGradient id="i3d1-pp" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#dde1f4"/></linearGradient>
+<linearGradient id="i3d1-ed" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#aeb6df"/><stop offset="1" stop-color="#717db7"/></linearGradient>
 <linearGradient id="i3d1-am" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffe08a"/><stop offset="1" stop-color="#e0901a"/></linearGradient>
 <linearGradient id="i3d1-gl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".75"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
 <radialGradient id="i3d1-sh"><stop offset="0" stop-color="#173f66" stop-opacity=".32"/><stop offset="1" stop-color="#173f66" stop-opacity="0"/></radialGradient>
@@ -481,59 +598,75 @@ tbody th { font-weight: 700; color: var(--text); }
 <rect x="15" y="35" width="15" height="3" rx="1.5" fill="#c3d4e7"/>
 <rect x="11.5" y="8" width="2.2" height="36" rx="1.1" fill="url(#i3d1-gl)"/><circle cx="45.6" cy="46" r="11" fill="#0d2a44" opacity=".35"/>
 <circle cx="44" cy="44" r="11" fill="url(#i3d1-am)"/>
-<ellipse cx="41.25" cy="39.05" rx="6.050000000000001" ry="3.08" fill="url(#i3d1-gl)"/><circle cx="44" cy="44" r="7.6" fill="none" stroke="#b86e0c" stroke-width="1.4" opacity=".7"/><text x="44" y="47.6" text-anchor="middle" font-family="Arial,sans-serif" font-size="9.5" font-weight="800" fill="#8a4f06">Rs</text></svg></div><span class="type-tag">PI</span><h3>Proforma invoice</h3><p>The quote a buyer pays against before goods ship.</p></li>
-    <li><div class="type-icon"><svg class="ico3d" width="64" height="64" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><defs>
-<linearGradient id="i3d2-nv" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4a8ccc"/><stop offset="1" stop-color="#173f66"/></linearGradient>
-<linearGradient id="i3d2-pp" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#dbe6f2"/></linearGradient>
+<ellipse cx="41.25" cy="39.05" rx="6.050000000000001" ry="3.08" fill="url(#i3d1-gl)"/><circle cx="44" cy="44" r="7.6" fill="none" stroke="#b86e0c" stroke-width="1.4" opacity=".7"/><text x="44" y="47.6" text-anchor="middle" font-family="Arial,sans-serif" font-size="9.5" font-weight="800" fill="#8a4f06">Rs</text></svg></span>
+      <span class="form-name"><strong>Proforma invoice</strong> <span class="form-code">PI</span></span>
+      <span class="form-what">The price a buyer pays against, before the goods ship.</span>
+    </li>
+    <li>
+      <span class="form-icon"><svg class="ico3d" width="44" height="44" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><defs>
+<linearGradient id="i3d2-nv" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5d6ad2"/><stop offset="1" stop-color="#1c2468"/></linearGradient>
+<linearGradient id="i3d2-nvl" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#b4bcef"/><stop offset="1" stop-color="#6e7bcc"/></linearGradient>
+<linearGradient id="i3d2-pp" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#dde1f4"/></linearGradient>
+<linearGradient id="i3d2-ed" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#aeb6df"/><stop offset="1" stop-color="#717db7"/></linearGradient>
 <linearGradient id="i3d2-gr" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5fe39a"/><stop offset="1" stop-color="#138a49"/></linearGradient>
-<linearGradient id="i3d2-mt" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#eef2f6"/><stop offset="1" stop-color="#8e9bab"/></linearGradient>
 <linearGradient id="i3d2-gl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".75"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
 <radialGradient id="i3d2-sh"><stop offset="0" stop-color="#173f66" stop-opacity=".32"/><stop offset="1" stop-color="#173f66" stop-opacity="0"/></radialGradient>
-</defs><ellipse cx="32" cy="58" rx="20" ry="4.5" fill="url(#i3d2-sh)"/><rect x="13" y="9" width="36" height="46" rx="5" transform="translate(2.6 2.6)" fill="#0d2a44" opacity=".45"/>
-<rect x="13" y="9" width="36" height="46" rx="5" fill="url(#i3d2-nv)"/>
-<rect x="17.5" y="14" width="27" height="37" rx="2.5" fill="url(#i3d2-pp)"/>
-<rect x="23" y="5" width="16" height="9" rx="3" fill="url(#i3d2-mt)"/><rect x="27.5" y="7" width="7" height="2.6" rx="1.3" fill="#6b7a8c"/>
-<circle cx="23" cy="24.5" r="3" fill="url(#i3d2-gr)"/><path d="M21.4 24.6l1.2 1.2 2.1-2.4" stroke="#fff" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/><rect x="28.5" y="23" width="12" height="3" rx="1.5" fill="#c3d4e7"/><circle cx="23" cy="32.5" r="3" fill="url(#i3d2-gr)"/><path d="M21.4 32.6l1.2 1.2 2.1-2.4" stroke="#fff" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/><rect x="28.5" y="31" width="12" height="3" rx="1.5" fill="#c3d4e7"/><circle cx="23" cy="40.5" r="3" fill="url(#i3d2-gr)"/><path d="M21.4 40.6l1.2 1.2 2.1-2.4" stroke="#fff" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/><rect x="28.5" y="39" width="9" height="3" rx="1.5" fill="#c3d4e7"/>
-<rect x="15" y="11" width="2.2" height="40" rx="1.1" fill="url(#i3d2-gl)"/></svg></div><span class="type-tag">PO</span><h3>Purchase order</h3><p>Addressed to your supplier, with a delivery-by date.</p></li>
-    <li><div class="type-icon"><svg class="ico3d" width="64" height="64" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><defs>
-<linearGradient id="i3d3-nv" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4a8ccc"/><stop offset="1" stop-color="#173f66"/></linearGradient>
-<linearGradient id="i3d3-nvl" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#9cc3ea"/><stop offset="1" stop-color="#5b8dc0"/></linearGradient>
-<linearGradient id="i3d3-pp" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#dbe6f2"/></linearGradient>
-<linearGradient id="i3d3-ed" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#a9bfd6"/><stop offset="1" stop-color="#6f8daf"/></linearGradient>
-<linearGradient id="i3d3-gr" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5fe39a"/><stop offset="1" stop-color="#138a49"/></linearGradient>
-<linearGradient id="i3d3-gl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".75"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
-<radialGradient id="i3d3-sh"><stop offset="0" stop-color="#173f66" stop-opacity=".32"/><stop offset="1" stop-color="#173f66" stop-opacity="0"/></radialGradient>
-</defs><ellipse cx="32" cy="58" rx="20" ry="4.5" fill="url(#i3d3-sh)"/><path d="M13 5H31L41 15V46Q41 49 38 49H13Q10 49 10 46V8Q10 5 13 5Z" transform="translate(2.6 2.6)" fill="url(#i3d3-ed)"/>
-<path d="M13 5H31L41 15V46Q41 49 38 49H13Q10 49 10 46V8Q10 5 13 5Z" fill="url(#i3d3-pp)"/>
-<path d="M31 5V12Q31 15 34 15H41Z" fill="url(#i3d3-nvl)"/>
-<rect x="15" y="14" width="11" height="4" rx="2" fill="url(#i3d3-nv)"/>
+</defs><ellipse cx="32" cy="58" rx="20" ry="4.5" fill="url(#i3d2-sh)"/><path d="M13 5H31L41 15V46Q41 49 38 49H13Q10 49 10 46V8Q10 5 13 5Z" transform="translate(2.6 2.6)" fill="url(#i3d2-ed)"/>
+<path d="M13 5H31L41 15V46Q41 49 38 49H13Q10 49 10 46V8Q10 5 13 5Z" fill="url(#i3d2-pp)"/>
+<path d="M31 5V12Q31 15 34 15H41Z" fill="url(#i3d2-nvl)"/>
+<rect x="15" y="14" width="11" height="4" rx="2" fill="url(#i3d2-nv)"/>
 <rect x="15" y="23" width="19" height="3" rx="1.5" fill="#c3d4e7"/>
 <rect x="15" y="29" width="22" height="3" rx="1.5" fill="#c3d4e7"/>
 <rect x="15" y="35" width="15" height="3" rx="1.5" fill="#c3d4e7"/>
-<rect x="11.5" y="8" width="2.2" height="36" rx="1.1" fill="url(#i3d3-gl)"/><g transform="rotate(-20 45 44)">
+<rect x="11.5" y="8" width="2.2" height="36" rx="1.1" fill="url(#i3d2-gl)"/><g transform="rotate(-20 45 44)">
 <path d="M37 35h14a3 3 0 013 3v12a3 3 0 01-3 3H37l-6-9z" transform="translate(1.6 2)" fill="#0d2a44" opacity=".35"/>
-<path d="M37 35h14a3 3 0 013 3v12a3 3 0 01-3 3H37l-6-9z" fill="url(#i3d3-gr)"/>
-<path d="M38 36.5h12a2 2 0 012 2v3H33.5z" fill="url(#i3d3-gl)"/>
+<path d="M37 35h14a3 3 0 013 3v12a3 3 0 01-3 3H37l-6-9z" fill="url(#i3d2-gr)"/>
+<path d="M38 36.5h12a2 2 0 012 2v3H33.5z" fill="url(#i3d2-gl)"/>
 <circle cx="37.5" cy="44" r="2.2" fill="#0f5c33"/>
-<rect x="42" y="42.6" width="8" height="2.8" rx="1.4" fill="#fff" opacity=".9"/></g></svg></div><span class="type-tag">QT</span><h3>Quotation</h3><p>Valid for a set number of days, converts in one tap.</p></li>
-    <li><div class="type-icon"><svg class="ico3d" width="64" height="64" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><defs>
-<linearGradient id="i3d4-nv" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4a8ccc"/><stop offset="1" stop-color="#173f66"/></linearGradient>
-<linearGradient id="i3d4-nvl" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#9cc3ea"/><stop offset="1" stop-color="#5b8dc0"/></linearGradient>
-<linearGradient id="i3d4-pp" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#dbe6f2"/></linearGradient>
-<linearGradient id="i3d4-ed" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#a9bfd6"/><stop offset="1" stop-color="#6f8daf"/></linearGradient>
+<rect x="42" y="42.6" width="8" height="2.8" rx="1.4" fill="#fff" opacity=".9"/></g></svg></span>
+      <span class="form-name"><strong>Quotation</strong> <span class="form-code">QT</span></span>
+      <span class="form-what">An offer that holds until a date you set.</span>
+    </li>
+    <li>
+      <span class="form-icon"><svg class="ico3d" width="44" height="44" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><defs>
+<linearGradient id="i3d3-nv" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5d6ad2"/><stop offset="1" stop-color="#1c2468"/></linearGradient>
+<linearGradient id="i3d3-nvl" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#b4bcef"/><stop offset="1" stop-color="#6e7bcc"/></linearGradient>
+<linearGradient id="i3d3-pp" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#dde1f4"/></linearGradient>
+<linearGradient id="i3d3-ed" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#aeb6df"/><stop offset="1" stop-color="#717db7"/></linearGradient>
+<linearGradient id="i3d3-gr" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5fe39a"/><stop offset="1" stop-color="#138a49"/></linearGradient>
+<linearGradient id="i3d3-gl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".75"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+<radialGradient id="i3d3-sh"><stop offset="0" stop-color="#173f66" stop-opacity=".32"/><stop offset="1" stop-color="#173f66" stop-opacity="0"/></radialGradient>
+</defs><ellipse cx="32" cy="58" rx="20" ry="4.5" fill="url(#i3d3-sh)"/><path d="M14 5h28a3 3 0 013 3v41l-3.5-2.5-3.5 2.5-3.5-2.5-3.5 2.5-3.5-2.5-3.5 2.5-3.5-2.5-3.5 2.5V8a3 3 0 013-3z" transform="translate(2.6 2.6)" fill="url(#i3d3-ed)"/><path d="M14 5h28a3 3 0 013 3v41l-3.5-2.5-3.5 2.5-3.5-2.5-3.5 2.5-3.5-2.5-3.5 2.5-3.5-2.5-3.5 2.5V8a3 3 0 013-3z" fill="url(#i3d3-pp)"/>
+<rect x="17" y="11" width="12" height="4" rx="2" fill="url(#i3d3-nv)"/>
+<rect x="17" y="20" width="22" height="3" rx="1.5" fill="#c3d4e7"/><rect x="17" y="26" width="18" height="3" rx="1.5" fill="#c3d4e7"/>
+<rect x="17" y="34" width="22" height="4" rx="2" fill="url(#i3d3-nvl)"/>
+<rect x="12.6" y="8" width="2.2" height="36" rx="1.1" fill="url(#i3d3-gl)"/><circle cx="46.6" cy="47" r="10.5" fill="#0d2a44" opacity=".35"/>
+<circle cx="45" cy="45" r="10.5" fill="url(#i3d3-gr)"/>
+<ellipse cx="42.375" cy="40.275" rx="5.775" ry="2.9400000000000004" fill="url(#i3d3-gl)"/><path d="M40 45.5l3.6 3.6L50.6 41.3" fill="none" stroke="#fff" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+      <span class="form-name"><strong>Tax invoice</strong> <span class="form-code">INV</span></span>
+      <span class="form-what">The final bill, with VAT shown by rate.</span>
+    </li>
+    <li>
+      <span class="form-icon"><svg class="ico3d" width="44" height="44" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><defs>
+<linearGradient id="i3d4-nv" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5d6ad2"/><stop offset="1" stop-color="#1c2468"/></linearGradient>
+<linearGradient id="i3d4-pp" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#dde1f4"/></linearGradient>
 <linearGradient id="i3d4-gr" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5fe39a"/><stop offset="1" stop-color="#138a49"/></linearGradient>
+<linearGradient id="i3d4-mt" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#eef2f6"/><stop offset="1" stop-color="#8e9bab"/></linearGradient>
 <linearGradient id="i3d4-gl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".75"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
 <radialGradient id="i3d4-sh"><stop offset="0" stop-color="#173f66" stop-opacity=".32"/><stop offset="1" stop-color="#173f66" stop-opacity="0"/></radialGradient>
-</defs><ellipse cx="32" cy="58" rx="20" ry="4.5" fill="url(#i3d4-sh)"/><path d="M14 5h28a3 3 0 013 3v41l-3.5-2.5-3.5 2.5-3.5-2.5-3.5 2.5-3.5-2.5-3.5 2.5-3.5-2.5-3.5 2.5V8a3 3 0 013-3z" transform="translate(2.6 2.6)" fill="url(#i3d4-ed)"/><path d="M14 5h28a3 3 0 013 3v41l-3.5-2.5-3.5 2.5-3.5-2.5-3.5 2.5-3.5-2.5-3.5 2.5-3.5-2.5-3.5 2.5V8a3 3 0 013-3z" fill="url(#i3d4-pp)"/>
-<rect x="17" y="11" width="12" height="4" rx="2" fill="url(#i3d4-nv)"/>
-<rect x="17" y="20" width="22" height="3" rx="1.5" fill="#c3d4e7"/><rect x="17" y="26" width="18" height="3" rx="1.5" fill="#c3d4e7"/>
-<rect x="17" y="34" width="22" height="4" rx="2" fill="url(#i3d4-nvl)"/>
-<rect x="12.6" y="8" width="2.2" height="36" rx="1.1" fill="url(#i3d4-gl)"/><circle cx="46.6" cy="47" r="10.5" fill="#0d2a44" opacity=".35"/>
-<circle cx="45" cy="45" r="10.5" fill="url(#i3d4-gr)"/>
-<ellipse cx="42.375" cy="40.275" rx="5.775" ry="2.9400000000000004" fill="url(#i3d4-gl)"/><path d="M40 45.5l3.6 3.6L50.6 41.3" fill="none" stroke="#fff" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg></div><span class="type-tag">INV</span><h3>Tax invoice</h3><p>VAT worked out for you, ready to hand over.</p></li>
-    <li><div class="type-icon"><svg class="ico3d" width="64" height="64" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><defs>
-<linearGradient id="i3d5-nv" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4a8ccc"/><stop offset="1" stop-color="#173f66"/></linearGradient>
-<linearGradient id="i3d5-nvl" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#9cc3ea"/><stop offset="1" stop-color="#5b8dc0"/></linearGradient>
+</defs><ellipse cx="32" cy="58" rx="20" ry="4.5" fill="url(#i3d4-sh)"/><rect x="13" y="9" width="36" height="46" rx="5" transform="translate(2.6 2.6)" fill="#0d2a44" opacity=".45"/>
+<rect x="13" y="9" width="36" height="46" rx="5" fill="url(#i3d4-nv)"/>
+<rect x="17.5" y="14" width="27" height="37" rx="2.5" fill="url(#i3d4-pp)"/>
+<rect x="23" y="5" width="16" height="9" rx="3" fill="url(#i3d4-mt)"/><rect x="27.5" y="7" width="7" height="2.6" rx="1.3" fill="#6b7a8c"/>
+<circle cx="23" cy="24.5" r="3" fill="url(#i3d4-gr)"/><path d="M21.4 24.6l1.2 1.2 2.1-2.4" stroke="#fff" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/><rect x="28.5" y="23" width="12" height="3" rx="1.5" fill="#c3d4e7"/><circle cx="23" cy="32.5" r="3" fill="url(#i3d4-gr)"/><path d="M21.4 32.6l1.2 1.2 2.1-2.4" stroke="#fff" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/><rect x="28.5" y="31" width="12" height="3" rx="1.5" fill="#c3d4e7"/><circle cx="23" cy="40.5" r="3" fill="url(#i3d4-gr)"/><path d="M21.4 40.6l1.2 1.2 2.1-2.4" stroke="#fff" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/><rect x="28.5" y="39" width="9" height="3" rx="1.5" fill="#c3d4e7"/>
+<rect x="15" y="11" width="2.2" height="40" rx="1.1" fill="url(#i3d4-gl)"/></svg></span>
+      <span class="form-name"><strong>Purchase order</strong> <span class="form-code">PO</span></span>
+      <span class="form-what">What you order from a supplier, and by when.</span>
+    </li>
+    <li>
+      <span class="form-icon"><svg class="ico3d" width="44" height="44" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><defs>
+<linearGradient id="i3d5-nv" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5d6ad2"/><stop offset="1" stop-color="#1c2468"/></linearGradient>
+<linearGradient id="i3d5-nvl" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#b4bcef"/><stop offset="1" stop-color="#6e7bcc"/></linearGradient>
 <linearGradient id="i3d5-am" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffe08a"/><stop offset="1" stop-color="#e0901a"/></linearGradient>
 <linearGradient id="i3d5-mt" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#eef2f6"/><stop offset="1" stop-color="#8e9bab"/></linearGradient>
 <linearGradient id="i3d5-gl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".75"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
@@ -545,31 +678,32 @@ tbody th { font-weight: 700; color: var(--text); }
 <path d="M38 24h10l8 9v9H38z" fill="url(#i3d5-nvl)"/>
 <path d="M41 27h6l5 6H41z" fill="#e7f1fb"/>
 <rect x="12" y="25" width="17" height="10" rx="2" fill="url(#i3d5-am)"/><path d="M20.5 25v10" stroke="#b86e0c" stroke-width="1.5" opacity=".6"/>
-<circle cx="15" cy="44" r="6.5" fill="#1d2833"/><circle cx="15" cy="44" r="3.2" fill="url(#i3d5-mt)"/><circle cx="47" cy="44" r="6.5" fill="#1d2833"/><circle cx="47" cy="44" r="3.2" fill="url(#i3d5-mt)"/></svg></div><span class="type-tag">DN</span><h3>Delivery note</h3><p>Quantities and driver details, with prices hidden.</p></li>
+<circle cx="15" cy="44" r="6.5" fill="#1d2833"/><circle cx="15" cy="44" r="3.2" fill="url(#i3d5-mt)"/><circle cx="47" cy="44" r="6.5" fill="#1d2833"/><circle cx="47" cy="44" r="3.2" fill="url(#i3d5-mt)"/></svg></span>
+      <span class="form-name"><strong>Delivery note</strong> <span class="form-code">DN</span></span>
+      <span class="form-what">Goods and driver details, with the prices left off.</span>
+    </li>
   </ul>
 </section>
 
-<section aria-labelledby="features-title">
-  <h2 id="features-title" class="section-title">Everything a small trading business needs</h2>
-  <div class="feature-grid">
-    <article class="feature">
-      <div class="feature-icon"><svg class="ico3d" width="60" height="60" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><defs>
-<linearGradient id="i3d6-nv" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4a8ccc"/><stop offset="1" stop-color="#173f66"/></linearGradient>
-<linearGradient id="i3d6-nvl" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#9cc3ea"/><stop offset="1" stop-color="#5b8dc0"/></linearGradient>
+<section class="ledger" aria-labelledby="features-title">
+  <h2 id="features-title">What the book keeps for you</h2>
+  <dl class="ledger-rows">
+    <div>
+      <dt><svg class="ico3d" width="40" height="40" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><defs>
+<linearGradient id="i3d6-nv" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5d6ad2"/><stop offset="1" stop-color="#1c2468"/></linearGradient>
+<linearGradient id="i3d6-nvl" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#b4bcef"/><stop offset="1" stop-color="#6e7bcc"/></linearGradient>
 <linearGradient id="i3d6-gl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".75"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
 <radialGradient id="i3d6-sh"><stop offset="0" stop-color="#173f66" stop-opacity=".32"/><stop offset="1" stop-color="#173f66" stop-opacity="0"/></radialGradient>
-<radialGradient id="i3d6-sp" cx=".35" cy=".3" r=".75"><stop offset="0" stop-color="#7fb4e6"/><stop offset="1" stop-color="#173f66"/></radialGradient>
+<radialGradient id="i3d6-sp" cx=".35" cy=".3" r=".75"><stop offset="0" stop-color="#909be6"/><stop offset="1" stop-color="#1c2468"/></radialGradient>
 </defs><ellipse cx="32" cy="58" rx="22" ry="4.5" fill="url(#i3d6-sh)"/>
 <circle cx="41" cy="20" r="8" fill="url(#i3d6-nvl)"/><path d="M27 48c0-9 6.3-15 14-15s14 6 14 15a3 3 0 01-3 3H30a3 3 0 01-3-3z" fill="url(#i3d6-nvl)"/>
 <circle cx="24" cy="22" r="9.5" fill="url(#i3d6-sp)"/><ellipse cx="21" cy="18" rx="4" ry="2.6" fill="url(#i3d6-gl)"/>
 <path d="M7 52c0-10.5 7.6-17.5 17-17.5S41 41.5 41 52a3 3 0 01-3 3H10a3 3 0 01-3-3z" fill="url(#i3d6-nv)"/>
-<path d="M11 47c1-5.5 5-9.5 10.5-10.5" stroke="#fff" stroke-opacity=".45" stroke-width="2.4" fill="none" stroke-linecap="round"/></svg></div>
-      <h3>Customers that fill in the paperwork</h3>
-      <p>Enter a company once. Address, VAT/PAN and agreed category discounts appear on every document after that.</p>
-      <a href="./customers/">How customers work →</a>
-    </article>
-    <article class="feature">
-      <div class="feature-icon"><svg class="ico3d" width="60" height="60" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><defs>
+<path d="M11 47c1-5.5 5-9.5 10.5-10.5" stroke="#fff" stroke-opacity=".45" stroke-width="2.4" fill="none" stroke-linecap="round"/></svg> Customers</dt>
+      <dd>Enter a company once. Its address, VAT/PAN and agreed discounts fill in every document after that. <a href="./customers/">How customers work</a></dd>
+    </div>
+    <div>
+      <dt><svg class="ico3d" width="40" height="40" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><defs>
 <linearGradient id="i3d7-am" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffe08a"/><stop offset="1" stop-color="#e0901a"/></linearGradient>
 <linearGradient id="i3d7-amd" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#d98a1e"/><stop offset="1" stop-color="#9c5a08"/></linearGradient>
 <radialGradient id="i3d7-sh"><stop offset="0" stop-color="#173f66" stop-opacity=".32"/><stop offset="1" stop-color="#173f66" stop-opacity="0"/></radialGradient>
@@ -578,17 +712,15 @@ tbody th { font-weight: 700; color: var(--text); }
 <path d="M54 18L32 28v27l22-10z" fill="url(#i3d7-amd)"/>
 <path d="M21 13l22 10v7l-5-2v-6.6L16 11.3z" fill="#f7f1e6"/>
 <path d="M43 23v7l-5-2v-6.6z" fill="#d9cdb8"/>
-<path d="M13 21.5l3 1.4v6l-3-1.4z" fill="#fff" opacity=".5"/></svg></div>
-      <h3>Your price list, organised</h3>
-      <p>Part numbers, units, rates, weights and HSN codes in nested categories, with bulk rate updates and CSV import.</p>
-      <a href="./products/">How products work →</a>
-    </article>
-    <article class="feature">
-      <div class="feature-icon"><svg class="ico3d" width="60" height="60" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><defs>
-<linearGradient id="i3d8-nv" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4a8ccc"/><stop offset="1" stop-color="#173f66"/></linearGradient>
-<linearGradient id="i3d8-nvl" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#9cc3ea"/><stop offset="1" stop-color="#5b8dc0"/></linearGradient>
-<linearGradient id="i3d8-pp" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#dbe6f2"/></linearGradient>
-<linearGradient id="i3d8-ed" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#a9bfd6"/><stop offset="1" stop-color="#6f8daf"/></linearGradient>
+<path d="M13 21.5l3 1.4v6l-3-1.4z" fill="#fff" opacity=".5"/></svg> Price list</dt>
+      <dd>Part numbers, units, rates and HSN codes in categories, with VAT set once per category. <a href="./products/">How products work</a></dd>
+    </div>
+    <div>
+      <dt><svg class="ico3d" width="40" height="40" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><defs>
+<linearGradient id="i3d8-nv" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5d6ad2"/><stop offset="1" stop-color="#1c2468"/></linearGradient>
+<linearGradient id="i3d8-nvl" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#b4bcef"/><stop offset="1" stop-color="#6e7bcc"/></linearGradient>
+<linearGradient id="i3d8-pp" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#dde1f4"/></linearGradient>
+<linearGradient id="i3d8-ed" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#aeb6df"/><stop offset="1" stop-color="#717db7"/></linearGradient>
 <linearGradient id="i3d8-gl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".75"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
 <radialGradient id="i3d8-sh"><stop offset="0" stop-color="#173f66" stop-opacity=".32"/><stop offset="1" stop-color="#173f66" stop-opacity="0"/></radialGradient>
 </defs><ellipse cx="32" cy="58" rx="20" ry="4.5" fill="url(#i3d8-sh)"/><path d="M18 6H37L47 16V49Q47 52 44 52H18Q15 52 15 49V9Q15 6 18 6Z" transform="translate(2.6 2.6)" fill="url(#i3d8-ed)"/>
@@ -598,15 +730,13 @@ tbody th { font-weight: 700; color: var(--text); }
 <rect x="20" y="24" width="20" height="3" rx="1.5" fill="#c3d4e7"/>
 <rect x="20" y="30" width="23" height="3" rx="1.5" fill="#c3d4e7"/>
 <rect x="20" y="36" width="16" height="3" rx="1.5" fill="#c3d4e7"/>
-<rect x="16.5" y="9" width="2.2" height="38" rx="1.1" fill="url(#i3d8-gl)"/></svg></div>
-      <h3>Real A4 output</h3>
-      <p>Paginated documents with your logo, signature, stamp and a bank payment QR — the same on screen, in the PDF and on paper.</p>
-      <a href="./documents/">See the document types →</a>
-    </article>
-    <article class="feature">
-      <div class="feature-icon"><svg class="ico3d" width="60" height="60" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><defs>
-<linearGradient id="i3d9-nv" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4a8ccc"/><stop offset="1" stop-color="#173f66"/></linearGradient>
-<linearGradient id="i3d9-pp" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#dbe6f2"/></linearGradient>
+<rect x="16.5" y="9" width="2.2" height="38" rx="1.1" fill="url(#i3d8-gl)"/></svg> Proper A4 pages</dt>
+      <dd>Your logo, signature, stamp and a bank payment QR, the same on screen, in the PDF and on paper. <a href="./documents/">The document types</a></dd>
+    </div>
+    <div>
+      <dt><svg class="ico3d" width="40" height="40" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><defs>
+<linearGradient id="i3d9-nv" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5d6ad2"/><stop offset="1" stop-color="#1c2468"/></linearGradient>
+<linearGradient id="i3d9-pp" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#dde1f4"/></linearGradient>
 <linearGradient id="i3d9-gr" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5fe39a"/><stop offset="1" stop-color="#138a49"/></linearGradient>
 <linearGradient id="i3d9-gl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".75"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
 <radialGradient id="i3d9-sh"><stop offset="0" stop-color="#173f66" stop-opacity=".32"/><stop offset="1" stop-color="#173f66" stop-opacity="0"/></radialGradient>
@@ -616,72 +746,66 @@ tbody th { font-weight: 700; color: var(--text); }
 <rect x="28" y="7" width="8" height="1.6" rx=".8" fill="#0d2a44" opacity=".5"/>
 <path d="M25 20a10 10 0 0114 0M28 24a5.5 5.5 0 018 0" stroke="#9db5cf" stroke-width="2.2" fill="none" stroke-linecap="round"/><circle cx="33.6" cy="39" r="7.5" fill="#0d2a44" opacity=".35"/>
 <circle cx="32" cy="37" r="7.5" fill="url(#i3d9-gr)"/>
-<ellipse cx="30.125" cy="33.625" rx="4.125" ry="2.1" fill="url(#i3d9-gl)"/><path d="M28.25 37.4l2.7 2.7L36.2 34.25" fill="none" stroke="#fff" stroke-width="2.0999999999999996" stroke-linecap="round" stroke-linejoin="round"/><rect x="20" y="8" width="2" height="40" rx="1" fill="url(#i3d9-gl)"/></svg></div>
-      <h3>Works with no internet</h3>
-      <p>Install it to your home screen or desktop. After the first visit it opens and works with the connection off.</p>
-      <a href="./offline/">Install and offline →</a>
-    </article>
-    <article class="feature">
-      <div class="feature-icon"><svg class="ico3d" width="60" height="60" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><defs>
-<linearGradient id="i3d10-gr" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5fe39a"/><stop offset="1" stop-color="#138a49"/></linearGradient>
+<ellipse cx="30.125" cy="33.625" rx="4.125" ry="2.1" fill="url(#i3d9-gl)"/><path d="M28.25 37.4l2.7 2.7L36.2 34.25" fill="none" stroke="#fff" stroke-width="2.0999999999999996" stroke-linecap="round" stroke-linejoin="round"/><rect x="20" y="8" width="2" height="40" rx="1" fill="url(#i3d9-gl)"/></svg> No internet needed</dt>
+      <dd>Install it to your home screen or desktop. After the first visit it opens with the connection off. <a href="./offline/">Install and offline</a></dd>
+    </div>
+    <div>
+      <dt><svg class="ico3d" width="40" height="40" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><defs>
+<linearGradient id="i3d10-am" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffe08a"/><stop offset="1" stop-color="#e0901a"/></linearGradient>
+<linearGradient id="i3d10-mt" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#eef2f6"/><stop offset="1" stop-color="#8e9bab"/></linearGradient>
 <linearGradient id="i3d10-gl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".75"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
 <radialGradient id="i3d10-sh"><stop offset="0" stop-color="#173f66" stop-opacity=".32"/><stop offset="1" stop-color="#173f66" stop-opacity="0"/></radialGradient>
-</defs><ellipse cx="30" cy="58" rx="20" ry="4.5" fill="url(#i3d10-sh)"/><path d="M31 8c12.7 0 23 8.3 23 18.5S43.7 45 31 45c-2.6 0-5.1-.3-7.4-1L12 50l3.2-10.2C10.7 36.4 8 31.7 8 26.5 8 16.3 18.3 8 31 8z" transform="translate(2.4 2.4)" fill="#0b5a32" opacity=".45"/>
-<path d="M31 8c12.7 0 23 8.3 23 18.5S43.7 45 31 45c-2.6 0-5.1-.3-7.4-1L12 50l3.2-10.2C10.7 36.4 8 31.7 8 26.5 8 16.3 18.3 8 31 8z" fill="url(#i3d10-gr)"/>
-<ellipse cx="25" cy="15" rx="11" ry="4" fill="url(#i3d10-gl)"/>
-<circle cx="21" cy="27" r="3.2" fill="#fff"/><circle cx="31" cy="27" r="3.2" fill="#fff"/><circle cx="41" cy="27" r="3.2" fill="#fff"/></svg></div>
-      <h3>Send it the way customers want</h3>
-      <p>Download a PDF or PNG, print it, or share the document image straight into a WhatsApp chat.</p>
-    </article>
-    <article class="feature">
-      <div class="feature-icon"><svg class="ico3d" width="60" height="60" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><defs>
-<linearGradient id="i3d11-am" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffe08a"/><stop offset="1" stop-color="#e0901a"/></linearGradient>
-<linearGradient id="i3d11-mt" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#eef2f6"/><stop offset="1" stop-color="#8e9bab"/></linearGradient>
-<linearGradient id="i3d11-gl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".75"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
-<radialGradient id="i3d11-sh"><stop offset="0" stop-color="#173f66" stop-opacity=".32"/><stop offset="1" stop-color="#173f66" stop-opacity="0"/></radialGradient>
-</defs><ellipse cx="32" cy="58" rx="18" ry="4.5" fill="url(#i3d11-sh)"/><path d="M21 28v-7a11 11 0 0122 0v7" fill="none" stroke="url(#i3d11-mt)" stroke-width="6" stroke-linecap="round"/>
+</defs><ellipse cx="32" cy="58" rx="18" ry="4.5" fill="url(#i3d10-sh)"/><path d="M21 28v-7a11 11 0 0122 0v7" fill="none" stroke="url(#i3d10-mt)" stroke-width="6" stroke-linecap="round"/>
 <rect x="13" y="27" width="38" height="28" rx="6" transform="translate(2.4 2.4)" fill="#7a4704" opacity=".45"/>
-<rect x="13" y="27" width="38" height="28" rx="6" fill="url(#i3d11-am)"/>
-<rect x="16" y="29.5" width="32" height="6" rx="3" fill="url(#i3d11-gl)"/>
-<circle cx="32" cy="40" r="4" fill="#7a4704"/><rect x="30.4" y="41" width="3.2" height="8" rx="1.6" fill="#7a4704"/></svg></div>
-      <h3>Private by design</h3>
-      <p>No account and no server. Back up to a file or your own Google Drive whenever you choose.</p>
-      <a href="./privacy/">Where your data lives →</a>
-    </article>
-  </div>
+<rect x="13" y="27" width="38" height="28" rx="6" fill="url(#i3d10-am)"/>
+<rect x="16" y="29.5" width="32" height="6" rx="3" fill="url(#i3d10-gl)"/>
+<circle cx="32" cy="40" r="4" fill="#7a4704"/><rect x="30.4" y="41" width="3.2" height="8" rx="1.6" fill="#7a4704"/></svg> Nothing uploaded</dt>
+      <dd>No account and no server. Back up to a file or your own Google Drive when you choose. <a href="./privacy/">Where your data lives</a></dd>
+    </div>
+  </dl>
 </section>
 
-<section id="how" class="band" aria-labelledby="how-title">
-  <h2 id="how-title" class="section-title">From price list to PDF in three steps</h2>
+<section id="how" class="steps-sheet" aria-labelledby="how-title">
+  <h2 id="how-title">From price list to PDF</h2>
   <ol class="steps">
-    <li><span class="step-num">1</span><h3>Set up your business</h3><p>Name, address, logo, bank account and number format. A minute, once.</p></li>
-    <li><span class="step-num">2</span><h3>Add customers and products</h3><p>Type them in, paste a list, or import a CSV from Excel.</p></li>
-    <li><span class="step-num">3</span><h3>Create and send</h3><p>Choose the customer, add items, and export or share the finished document.</p></li>
+    <li>
+      <span class="step-no" aria-hidden="true">1</span>
+      <h3>Set up your business</h3>
+      <p>Name, address, logo, bank account and how your bills are numbered. Once.</p>
+    </li>
+    <li>
+      <span class="step-no" aria-hidden="true">2</span>
+      <h3>Add customers and products</h3>
+      <p>Type them in, paste a list, or import a spreadsheet.</p>
+    </li>
+    <li>
+      <span class="step-no" aria-hidden="true">3</span>
+      <h3>Make the document and send it</h3>
+      <p>Pick the customer, add items, then save the PDF or share it on WhatsApp.</p>
+    </li>
   </ol>
 </section>
 
-<section class="privacy-band" aria-labelledby="privacy-title">
-  <div>
-    <h2 id="privacy-title">Your data stays on your device</h2>
-    <p>Everything you type is stored in this browser, on this device. There is no account to create and no server that ever sees your customers, prices or documents.</p>
-  </div>
-  <a class="btn btn-light" href="./privacy/">Read the privacy page</a>
+<section class="copy-sheet" aria-labelledby="privacy-title">
+  <h2 id="privacy-title">Your copy stays with you</h2>
+  <p>Everything you type is kept in this browser, on this device. No account, and no server ever sees your customers, prices or documents.</p>
+  <a href="./privacy/">Read the privacy page</a>
 </section>
 
 <section aria-labelledby="faq-title">
-  <h2 id="faq-title" class="section-title">Questions</h2>
+  <h2 id="faq-title">Questions</h2>
   <div class="faq">
     <details>
       <summary>Is it really free?</summary>
-      <p>Yes. There is no plan, trial or limit. The app runs entirely in your browser, so there is no server to pay for.</p>
+      <p>Yes. There is no plan, trial or limit. The app runs in your browser, so there is no server to pay for.</p>
     </details>
     <details>
       <summary>What happens if I clear my browser or change phones?</summary>
-      <p>Your data lives in the browser you used, so make a backup first: Settings → Data &amp; backup saves a file, or a copy in your own Google Drive. Restore it on the new device in one step.</p>
+      <p>Your data lives in the browser you used, so make a backup first: Settings, then Data &amp; backup, saves a file or a copy in your own Google Drive. Restore it on the new device in one step.</p>
     </details>
     <details>
       <summary>Does it handle VAT and discounts?</summary>
-      <p>Yes. Set the VAT rate on each product category — and whether prices you enter there already include VAT — then give customers percentage discounts per category. Unit rates, discounted rates, VAT by rate and the amount in words are worked out for you.</p>
+      <p>Yes. Set the VAT rate on each product category, and whether prices you enter there already include VAT, then give customers a discount per category. Unit rates, discounted rates, VAT by rate and the amount in words are worked out for you.</p>
     </details>
     <details>
       <summary>Can I use it for more than one business?</summary>
@@ -689,46 +813,161 @@ tbody th { font-weight: 700; color: var(--text); }
     </details>
     <details>
       <summary>Does it work on a phone?</summary>
-      <p>Yes — it is built for phones first, and works the same on a tablet or a computer. Install it from your browser's menu to get an app icon.</p>
+      <p>It is built for phones first, and works the same on a tablet or a computer. Install it from your browser's menu to get an app icon.</p>
     </details>
   </div>
 </section>
 
-<section class="final-cta" aria-labelledby="final-title">
-  <h2 id="final-title">Make your first document in a couple of minutes</h2>
-  <p>No sign-up. Open it and start.</p>
-  <a class="btn btn-primary btn-lg" href="./app/">Open PI &amp; PO Maker</a>
+<section aria-labelledby="blog-title">
+  <div class="section-head">
+    <h2 id="blog-title">From the blog</h2>
+    <a class="section-link" href="./blog/">All posts</a>
+  </div>
+  <ul class="post-list">
+  <li>
+    <a class="post-entry" href="./blog/proforma-invoice-vs-tax-invoice/">
+      <time datetime="2026-11-28">28 November 2026</time>
+      <span class="post-entry-icon"><svg class="ico3d" width="52" height="52" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><defs>
+<linearGradient id="i3d11-nv" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5d6ad2"/><stop offset="1" stop-color="#1c2468"/></linearGradient>
+<linearGradient id="i3d11-nvl" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#b4bcef"/><stop offset="1" stop-color="#6e7bcc"/></linearGradient>
+<linearGradient id="i3d11-pp" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#dde1f4"/></linearGradient>
+<linearGradient id="i3d11-ed" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#aeb6df"/><stop offset="1" stop-color="#717db7"/></linearGradient>
+<linearGradient id="i3d11-am" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffe08a"/><stop offset="1" stop-color="#e0901a"/></linearGradient>
+<linearGradient id="i3d11-gl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".75"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+<radialGradient id="i3d11-sh"><stop offset="0" stop-color="#173f66" stop-opacity=".32"/><stop offset="1" stop-color="#173f66" stop-opacity="0"/></radialGradient>
+</defs><ellipse cx="32" cy="58" rx="20" ry="4.5" fill="url(#i3d11-sh)"/><path d="M13 5H31L41 15V46Q41 49 38 49H13Q10 49 10 46V8Q10 5 13 5Z" transform="translate(2.6 2.6)" fill="url(#i3d11-ed)"/>
+<path d="M13 5H31L41 15V46Q41 49 38 49H13Q10 49 10 46V8Q10 5 13 5Z" fill="url(#i3d11-pp)"/>
+<path d="M31 5V12Q31 15 34 15H41Z" fill="url(#i3d11-nvl)"/>
+<rect x="15" y="14" width="11" height="4" rx="2" fill="url(#i3d11-nv)"/>
+<rect x="15" y="23" width="19" height="3" rx="1.5" fill="#c3d4e7"/>
+<rect x="15" y="29" width="22" height="3" rx="1.5" fill="#c3d4e7"/>
+<rect x="15" y="35" width="15" height="3" rx="1.5" fill="#c3d4e7"/>
+<rect x="11.5" y="8" width="2.2" height="36" rx="1.1" fill="url(#i3d11-gl)"/><circle cx="45.6" cy="46" r="11" fill="#0d2a44" opacity=".35"/>
+<circle cx="44" cy="44" r="11" fill="url(#i3d11-am)"/>
+<ellipse cx="41.25" cy="39.05" rx="6.050000000000001" ry="3.08" fill="url(#i3d11-gl)"/><circle cx="44" cy="44" r="7.6" fill="none" stroke="#b86e0c" stroke-width="1.4" opacity=".7"/><text x="44" y="47.6" text-anchor="middle" font-family="Arial,sans-serif" font-size="9.5" font-weight="800" fill="#8a4f06">Rs</text></svg></span>
+      <span>
+        <h3 class="post-entry-title">Proforma invoice vs tax invoice: what's the difference?</h3>
+        <span class="post-entry-desc">Both look like invoices, but only one is the final bill. When to send a proforma, when to raise a tax invoice, and how a quotation turns into both without retyping.</span>
+        <span class="post-entry-time">2 minute read</span>
+      </span>
+    </a>
+  </li>
+  <li>
+    <a class="post-entry" href="./blog/vat-inclusive-vs-exclusive-prices/">
+      <time datetime="2026-11-28">28 November 2026</time>
+      <span class="post-entry-icon"><svg class="ico3d" width="52" height="52" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><defs>
+<linearGradient id="i3d12-nv" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5d6ad2"/><stop offset="1" stop-color="#1c2468"/></linearGradient>
+<linearGradient id="i3d12-nvl" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#b4bcef"/><stop offset="1" stop-color="#6e7bcc"/></linearGradient>
+<linearGradient id="i3d12-pp" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#dde1f4"/></linearGradient>
+<linearGradient id="i3d12-ed" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#aeb6df"/><stop offset="1" stop-color="#717db7"/></linearGradient>
+<linearGradient id="i3d12-gr" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5fe39a"/><stop offset="1" stop-color="#138a49"/></linearGradient>
+<linearGradient id="i3d12-gl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".75"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+<radialGradient id="i3d12-sh"><stop offset="0" stop-color="#173f66" stop-opacity=".32"/><stop offset="1" stop-color="#173f66" stop-opacity="0"/></radialGradient>
+</defs><ellipse cx="32" cy="58" rx="20" ry="4.5" fill="url(#i3d12-sh)"/><path d="M14 5h28a3 3 0 013 3v41l-3.5-2.5-3.5 2.5-3.5-2.5-3.5 2.5-3.5-2.5-3.5 2.5-3.5-2.5-3.5 2.5V8a3 3 0 013-3z" transform="translate(2.6 2.6)" fill="url(#i3d12-ed)"/><path d="M14 5h28a3 3 0 013 3v41l-3.5-2.5-3.5 2.5-3.5-2.5-3.5 2.5-3.5-2.5-3.5 2.5-3.5-2.5-3.5 2.5V8a3 3 0 013-3z" fill="url(#i3d12-pp)"/>
+<rect x="17" y="11" width="12" height="4" rx="2" fill="url(#i3d12-nv)"/>
+<rect x="17" y="20" width="22" height="3" rx="1.5" fill="#c3d4e7"/><rect x="17" y="26" width="18" height="3" rx="1.5" fill="#c3d4e7"/>
+<rect x="17" y="34" width="22" height="4" rx="2" fill="url(#i3d12-nvl)"/>
+<rect x="12.6" y="8" width="2.2" height="36" rx="1.1" fill="url(#i3d12-gl)"/><circle cx="46.6" cy="47" r="10.5" fill="#0d2a44" opacity=".35"/>
+<circle cx="45" cy="45" r="10.5" fill="url(#i3d12-gr)"/>
+<ellipse cx="42.375" cy="40.275" rx="5.775" ry="2.9400000000000004" fill="url(#i3d12-gl)"/><path d="M40 45.5l3.6 3.6L50.6 41.3" fill="none" stroke="#fff" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+      <span>
+        <h3 class="post-entry-title">VAT-inclusive or VAT-exclusive prices: getting the invoice right</h3>
+        <span class="post-entry-desc">If your price list already includes 13% VAT, adding VAT again on the invoice overcharges your customer. How to tell which prices you have, and the arithmetic that keeps every invoice correct.</span>
+        <span class="post-entry-time">2 minute read</span>
+      </span>
+    </a>
+  </li>
+  <li>
+    <a class="post-entry" href="./blog/what-to-put-on-a-quotation/">
+      <time datetime="2026-11-28">28 November 2026</time>
+      <span class="post-entry-icon"><svg class="ico3d" width="52" height="52" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><defs>
+<linearGradient id="i3d13-nv" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5d6ad2"/><stop offset="1" stop-color="#1c2468"/></linearGradient>
+<linearGradient id="i3d13-nvl" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#b4bcef"/><stop offset="1" stop-color="#6e7bcc"/></linearGradient>
+<linearGradient id="i3d13-pp" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#dde1f4"/></linearGradient>
+<linearGradient id="i3d13-ed" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#aeb6df"/><stop offset="1" stop-color="#717db7"/></linearGradient>
+<linearGradient id="i3d13-gr" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5fe39a"/><stop offset="1" stop-color="#138a49"/></linearGradient>
+<linearGradient id="i3d13-gl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".75"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+<radialGradient id="i3d13-sh"><stop offset="0" stop-color="#173f66" stop-opacity=".32"/><stop offset="1" stop-color="#173f66" stop-opacity="0"/></radialGradient>
+</defs><ellipse cx="32" cy="58" rx="20" ry="4.5" fill="url(#i3d13-sh)"/><path d="M13 5H31L41 15V46Q41 49 38 49H13Q10 49 10 46V8Q10 5 13 5Z" transform="translate(2.6 2.6)" fill="url(#i3d13-ed)"/>
+<path d="M13 5H31L41 15V46Q41 49 38 49H13Q10 49 10 46V8Q10 5 13 5Z" fill="url(#i3d13-pp)"/>
+<path d="M31 5V12Q31 15 34 15H41Z" fill="url(#i3d13-nvl)"/>
+<rect x="15" y="14" width="11" height="4" rx="2" fill="url(#i3d13-nv)"/>
+<rect x="15" y="23" width="19" height="3" rx="1.5" fill="#c3d4e7"/>
+<rect x="15" y="29" width="22" height="3" rx="1.5" fill="#c3d4e7"/>
+<rect x="15" y="35" width="15" height="3" rx="1.5" fill="#c3d4e7"/>
+<rect x="11.5" y="8" width="2.2" height="36" rx="1.1" fill="url(#i3d13-gl)"/><g transform="rotate(-20 45 44)">
+<path d="M37 35h14a3 3 0 013 3v12a3 3 0 01-3 3H37l-6-9z" transform="translate(1.6 2)" fill="#0d2a44" opacity=".35"/>
+<path d="M37 35h14a3 3 0 013 3v12a3 3 0 01-3 3H37l-6-9z" fill="url(#i3d13-gr)"/>
+<path d="M38 36.5h12a2 2 0 012 2v3H33.5z" fill="url(#i3d13-gl)"/>
+<circle cx="37.5" cy="44" r="2.2" fill="#0f5c33"/>
+<rect x="42" y="42.6" width="8" height="2.8" rx="1.4" fill="#fff" opacity=".9"/></g></svg></span>
+      <span>
+        <h3 class="post-entry-title">What to put on a quotation so it turns into an order</h3>
+        <span class="post-entry-desc">A quotation that answers the buyer's questions before they ask gets accepted faster. Seven things every quotation should carry, from the validity date to your bank details.</span>
+        <span class="post-entry-time">2 minute read</span>
+      </span>
+    </a>
+  </li>
+</ul>
+</section>
+
+<section class="last-page" aria-labelledby="final-title">
+  <h2 id="final-title">Open your bill book</h2>
+  <p>No sign-up. Your first proforma takes a couple of minutes.</p>
+  <a class="btn btn-primary btn-lg" href="./app/">Open the app</a>
 </section>
 </main>
 
 <footer class="site-foot">
+  <div class="perforation" aria-hidden="true"></div>
   <div class="foot-cols">
     <div>
       <h2>PI &amp; PO Maker</h2>
-      <p>A free, offline document tool for small businesses. No account, no server, no subscription.</p>
+      <p>Your bill book, on your phone. Free, with no account, and everything stays on your device.</p>
       <a class="btn btn-primary" href="./app/">Open the app</a>
     </div>
     <div>
-      <h2>Sections</h2>
+      <h2>On this site</h2>
       <ul>
         <li><a href="./documents/">Documents</a></li>
         <li><a href="./customers/">Customers</a></li>
         <li><a href="./products/">Products</a></li>
         <li><a href="./offline/">Offline & install</a></li>
+        <li><a href="./blog/">Blog</a></li>
         <li><a href="./privacy/">Privacy</a></li>
       </ul>
     </div>
-    <div>
-      <h2>Project</h2>
-      <ul>
-        <li><a href="https://github.com/shresthadeep77-wq/bizdoc">Source code on GitHub</a></li>
-        <li><a href="./llms.txt">llms.txt</a></li>
-        <li><a href="./sitemap.xml">Sitemap</a></li>
-      </ul>
-    </div>
   </div>
-  <p class="foot-legal">Runs entirely in your browser. Nothing you type is uploaded.</p>
+  <p class="foot-legal">Runs in your browser. Nothing you type is uploaded.</p>
 </footer>
 
+<script>
+/* The light/dark switch. Hidden until this runs, so it never shows broken. */
+(function () {
+  var b = document.querySelector(".theme-toggle"), root = document.documentElement;
+  if (!b) return;
+  var meta = document.querySelector('meta[name="theme-color"]');
+  var sync = function () {
+    var dark = root.dataset.theme === "dark";
+    b.setAttribute("aria-label", dark ? "Switch to light mode" : "Switch to dark mode");
+    if (meta) meta.content = dark ? "#10142e" : "#2a3590";
+  };
+  b.hidden = false; sync();
+  b.addEventListener("click", function () {
+    var next = root.dataset.theme === "dark" ? "light" : "dark";
+    root.dataset.theme = next;
+    try { localStorage.setItem("pipomaker_theme", next); } catch (e) {}
+    sync();
+  });
+  if (window.matchMedia) {
+    var mq = matchMedia("(prefers-color-scheme: dark)");
+    var follow = function () {
+      var c = "system"; try { c = localStorage.getItem("pipomaker_theme") || "system"; } catch (e) {}
+      if (c === "system") { root.dataset.theme = mq.matches ? "dark" : "light"; sync(); }
+    };
+    if (mq.addEventListener) mq.addEventListener("change", follow);
+  }
+})();
+</script>
 </body>
 </html>

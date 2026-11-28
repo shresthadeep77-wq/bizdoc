@@ -47,9 +47,27 @@ const writeStore = (patch) => {
   } catch (e) { return false; }
 };
 
+// The app keeps its data in IndexedDB now (src/app/01-storage.js). It opens
+// asynchronously, so the dashboard loads it once before drawing and keeps it.
+let _appDbCache = null;
+const loadAppDBCache = () => new Promise((resolve) => {
+  try {
+    const req = indexedDB.open("pipomaker_data", 1);
+    req.onupgradeneeded = () => req.result.createObjectStore("kv");
+    req.onerror = () => resolve(null);
+    req.onsuccess = () => {
+      try {
+        const r = req.result.transaction("kv", "readonly").objectStore("kv").get("db");
+        r.onsuccess = () => { try { _appDbCache = r.result ? JSON.parse(r.result) : null; } catch (e) { _appDbCache = null; } resolve(_appDbCache); };
+        r.onerror = () => resolve(null);
+      } catch (e) { resolve(null); }
+    };
+  } catch (e) { resolve(null); }
+});
+
 const readAppDB = () => {
   try {
-    const raw = localStorage.getItem(DB_KEY);
+    const raw = _appDbCache ? JSON.stringify(_appDbCache) : localStorage.getItem(DB_KEY);
     const d = raw ? JSON.parse(raw) : null;
     if (!d || typeof d !== "object") return null;
     return {

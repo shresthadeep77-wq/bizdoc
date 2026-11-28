@@ -13,17 +13,17 @@
 // Gradients every icon can use. Ids are suffixed per instance (u), so two
 // icons on one page never share — or break — each other's definitions.
 const ICON3D_DEFS = (u) => `<defs>
-<linearGradient id="${u}nv" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4a8ccc"/><stop offset="1" stop-color="#173f66"/></linearGradient>
-<linearGradient id="${u}nvl" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#9cc3ea"/><stop offset="1" stop-color="#5b8dc0"/></linearGradient>
-<linearGradient id="${u}pp" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#dbe6f2"/></linearGradient>
-<linearGradient id="${u}ed" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#a9bfd6"/><stop offset="1" stop-color="#6f8daf"/></linearGradient>
+<linearGradient id="${u}nv" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5d6ad2"/><stop offset="1" stop-color="#1c2468"/></linearGradient>
+<linearGradient id="${u}nvl" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#b4bcef"/><stop offset="1" stop-color="#6e7bcc"/></linearGradient>
+<linearGradient id="${u}pp" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#dde1f4"/></linearGradient>
+<linearGradient id="${u}ed" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#aeb6df"/><stop offset="1" stop-color="#717db7"/></linearGradient>
 <linearGradient id="${u}gr" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5fe39a"/><stop offset="1" stop-color="#138a49"/></linearGradient>
 <linearGradient id="${u}am" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffe08a"/><stop offset="1" stop-color="#e0901a"/></linearGradient>
 <linearGradient id="${u}amd" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#d98a1e"/><stop offset="1" stop-color="#9c5a08"/></linearGradient>
 <linearGradient id="${u}mt" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#eef2f6"/><stop offset="1" stop-color="#8e9bab"/></linearGradient>
 <linearGradient id="${u}gl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".75"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
 <radialGradient id="${u}sh"><stop offset="0" stop-color="#173f66" stop-opacity=".32"/><stop offset="1" stop-color="#173f66" stop-opacity="0"/></radialGradient>
-<radialGradient id="${u}sp" cx=".35" cy=".3" r=".75"><stop offset="0" stop-color="#7fb4e6"/><stop offset="1" stop-color="#173f66"/></radialGradient>
+<radialGradient id="${u}sp" cx=".35" cy=".3" r=".75"><stop offset="0" stop-color="#909be6"/><stop offset="1" stop-color="#1c2468"/></radialGradient>
 </defs>`;
 
 const shadow3d = (u, cx = 32, rx = 20) => `<ellipse cx="${cx}" cy="58" rx="${rx}" ry="4.5" fill="url(#${u}sh)"/>`;
@@ -134,6 +134,16 @@ ${[21, 31, 41].map(x => `<circle cx="${x}" cy="27" r="3.2" fill="#fff"/>`).join(
 <circle cx="32" cy="40" r="4" fill="#7a4704"/><rect x="30.4" y="41" width="3.2" height="8" rx="1.6" fill="#7a4704"/>`,
 
   // Home: a house.
+  reports: (u) => shadow3d(u, 32, 22) + `<rect x="9" y="10" width="46" height="42" rx="5" transform="translate(2.4 2.4)" fill="url(#${u}ed)"/>
+<rect x="9" y="10" width="46" height="42" rx="5" fill="url(#${u}pp)"/>
+<path d="M15 44h34" stroke="#b9c1e6" stroke-width="1.6" stroke-linecap="round"/>
+<rect x="17" y="30" width="7" height="14" rx="1.6" fill="url(#${u}nvl)"/>
+<rect x="28.5" y="23" width="7" height="21" rx="1.6" fill="url(#${u}nv)"/>
+<rect x="40" y="16" width="7" height="28" rx="1.6" fill="url(#${u}gr)"/>
+<path d="M17 25l11.5-7 11.5-5" stroke="url(#${u}am)" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="40" cy="13" r="2.6" fill="url(#${u}am)"/>
+<rect x="11" y="12" width="42" height="6" rx="3" fill="url(#${u}gl)" opacity=".5"/>`,
+
   home: (u) => shadow3d(u, 32, 22) + `<path d="M14 30h36v22a3 3 0 01-3 3H17a3 3 0 01-3-3z" transform="translate(2.4 2.4)" fill="#0d2a44" opacity=".35"/>
 <path d="M14 30h36v22a3 3 0 01-3 3H17a3 3 0 01-3-3z" fill="url(#${u}pp)"/>
 <rect x="41" y="12" width="6" height="12" rx="1.5" fill="url(#${u}nv)"/>

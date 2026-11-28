@@ -47,7 +47,7 @@ const captureBookPages = async (previewEl) => {
       const clone = p.cloneNode(true);
       stage.innerHTML = "";
       stage.appendChild(clone);
-      canvases.push(await html2canvas(clone, { scale: 2, backgroundColor: "#fff", useCORS: true }));
+      canvases.push(await snapshot(clone, { scale: 2, backgroundColor: "#fff", useCORS: true }));
     }
     return canvases;
   } finally {
@@ -143,7 +143,7 @@ const downloadPDF = async (previewEl, d, btn) => {
     await withScalerReset(previewEl, async () => {
       for (let i = 0; i < pages.length; i++) {
         const pageEl = pages[i];
-        const canvas = await html2canvas(pageEl, { scale: 2, backgroundColor: "#fff", useCORS: true });
+        const canvas = await snapshot(pageEl, { scale: 2, backgroundColor: "#fff", useCORS: true });
         const imgData = canvas.toDataURL("image/jpeg", 0.95);
         // Each captured page is already A4 proportioned (794x1123). Fit edge-to-edge.
         if (i > 0) pdf.addPage();

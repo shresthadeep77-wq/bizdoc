@@ -1,0 +1,23 @@
+[
+  {
+    "slug": "proforma-invoice-vs-tax-invoice",
+    "title": "Proforma invoice vs tax invoice: what's the difference?",
+    "description": "Both look like invoices, but only one is the final bill. When to send a proforma, when to raise a tax invoice, and how a quotation turns into both without retyping.",
+    "date": "2026-11-28",
+    "icon3d": "proforma"
+  },
+  {
+    "slug": "vat-inclusive-vs-exclusive-prices",
+    "title": "VAT-inclusive or VAT-exclusive prices: getting the invoice right",
+    "description": "If your price list already includes 13% VAT, adding VAT again on the invoice overcharges your customer. How to tell which prices you have, and the arithmetic that keeps every invoice correct.",
+    "date": "2026-11-28",
+    "icon3d": "invoice"
+  },
+  {
+    "slug": "what-to-put-on-a-quotation",
+    "title": "What to put on a quotation so it turns into an order",
+    "description": "A quotation that answers the buyer's questions before they ask gets accepted faster. Seven things every quotation should carry, from the validity date to your bank details.",
+    "date": "2026-11-28",
+    "icon3d": "quotation"
+  }
+]

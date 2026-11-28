@@ -166,13 +166,118 @@ const loadDB = () => {
   }
 };
 
+// ---- Where the data is kept ----
+// The browser's database (IndexedDB), which holds hundreds of megabytes,
+// instead of localStorage, which stops at about 5 MB — a business with a logo
+// and a few hundred documents was reaching that and saves started failing.
+//
+// On the first start after this change the data is copied across, read back
+// to confirm it arrived, and only then removed from localStorage. If IndexedDB
+// can't be opened, the app carries on with localStorage exactly as before —
+// unless the data already moved, in which case it stops and says so rather
+// than starting empty and saving that over the real data.
+const DATA_DB = "pipomaker_data", DATA_STORE = "kv", DATA_KEY = "db";
+const STORAGE_FLAG = "pipomaker_storage";
+let storageMode = "local"; // "idb" once IndexedDB is in use; "unavailable" if it should be but can't open
+let _dataDbPromise = null;
+const openDataDb = () => _dataDbPromise || (_dataDbPromise = new Promise((resolve, reject) => {
+  if (typeof indexedDB === "undefined") { reject(new Error("IndexedDB is not available")); return; }
+  const timer = setTimeout(() => reject(new Error("The device storage did not open in time")), 5000);
+  const req = indexedDB.open(DATA_DB, 1);
+  req.onupgradeneeded = () => req.result.createObjectStore(DATA_STORE);
+  req.onsuccess = () => { clearTimeout(timer); resolve(req.result); };
+  req.onerror = () => { clearTimeout(timer); reject(req.error || new Error("The device storage could not be opened")); };
+  req.onblocked = () => { clearTimeout(timer); reject(new Error("The device storage is busy — close other tabs of this app")); };
+}));
+const dataGet = async (key = DATA_KEY) => {
+  const d = await openDataDb();
+  return new Promise((resolve, reject) => {
+    const r = d.transaction(DATA_STORE, "readonly").objectStore(DATA_STORE).get(key);
+    r.onsuccess = () => resolve(r.result);
+    r.onerror = () => reject(r.error);
+  });
+};
+const dataPut = async (value, key = DATA_KEY) => {
+  const d = await openDataDb();
+  return new Promise((resolve, reject) => {
+    const tx = d.transaction(DATA_STORE, "readwrite");
+    tx.objectStore(DATA_STORE).put(value, key);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error || new Error("The save was interrupted"));
+  });
+};
+
+// Saves are written one at a time; if more arrive meanwhile only the newest is
+// written next. The snapshot is taken when saveDB() is called, so later edits
+// can't sneak into a write that is already under way.
+let _idbWriting = false, _idbPending = null, _saveFailedShown = false;
+const writeToDevice = (snapshot) => {
+  if (_idbWriting) { _idbPending = snapshot; return; }
+  _idbWriting = true;
+  dataPut(snapshot)
+    .then(() => { _saveFailedShown = false; })
+    .catch((e) => {
+      console.error("Save failed:", e);
+      if (!_saveFailedShown) { _saveFailedShown = true; toast("Couldn't save to this device — back up to Google Drive now", "err", 7000); }
+    })
+    .finally(() => {
+      _idbWriting = false;
+      if (_idbPending) { const next = _idbPending; _idbPending = null; writeToDevice(next); }
+    });
+};
+
 const saveDB = () => {
+  if (storageMode === "idb") { writeToDevice(JSON.stringify(db)); return; }
+  if (storageMode === "unavailable") {
+    if (!_saveFailedShown) { _saveFailedShown = true; toast("Not saved — this device's storage didn't open. Reload the app.", "err", 7000); }
+    return;
+  }
   try {
     localStorage.setItem(DB_KEY, JSON.stringify(db));
   } catch (e) {
     console.error("Save failed:", e);
     toast("Save failed — storage may be full (try a smaller logo/signature image)", "err");
   }
+};
+
+// Run once at start-up, before the first screen is drawn (see 29-boot.js).
+const initStorage = async () => {
+  let flag = null;
+  try { flag = localStorage.getItem(STORAGE_FLAG); } catch (e) { /* blocked */ }
+  try {
+    const stored = await dataGet();
+    if (stored) {
+      try { db = normalizeDB(JSON.parse(stored)); }
+      catch (e) {
+        // Damaged: keep it untouched under its own key and stop, rather than
+        // replace it with anything.
+        try { await dataPut(stored, DATA_KEY + "_recovered_" + Date.now()); } catch (_) {}
+        storageMode = "unavailable";
+        throw new Error("The saved data on this device couldn't be read. It has been kept aside. Restore from your Google Drive backup or a backup file.");
+      }
+      storageMode = "idb";
+    } else {
+      // First start since the move: copy what localStorage holds across, and
+      // confirm it by reading it back before letting go of the old copy.
+      const snapshot = JSON.stringify(db);
+      await dataPut(snapshot);
+      if ((await dataGet()) !== snapshot) throw new Error("The copy to device storage didn't match");
+      storageMode = "idb";
+      try { localStorage.setItem(STORAGE_FLAG, "idb"); localStorage.removeItem(DB_KEY); } catch (e) { /* harmless */ }
+    }
+  } catch (e) {
+    if (storageMode === "unavailable") throw e;
+    if (flag === "idb") {
+      storageMode = "unavailable";
+      throw new Error("This device's storage couldn't be opened, so nothing has been loaded or changed. Reload the app. If it keeps happening, restore from your Google Drive backup.");
+    }
+    console.warn("Using localStorage:", e && e.message);
+    storageMode = "local";
+  }
+  // Ask the browser not to clear this data when space runs low. Installed
+  // apps usually get this; elsewhere it is a request, not a promise.
+  try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}
 };
 
 // Swap in a whole database from a backup/restore. Always normalised first, so a

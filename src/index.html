@@ -7,7 +7,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="PI &amp; PO Maker">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="theme-color" content="#1F4E79">
+<meta name="theme-color" content="#2a3590">
 <title>App — PI &amp; PO Maker</title>
 <meta name="description" content="Create proforma invoices, purchase orders, quotations, tax invoices and delivery notes in your browser. Exports PDF, PNG, print and WhatsApp. No account, no server, works offline.">
 <link rel="canonical" href="https://shresthadeep77-wq.github.io/bizdoc/app/">
@@ -35,6 +35,19 @@
 <meta name="twitter:image:alt" content="PI &amp; PO Maker — proforma invoices, purchase orders and quotations, offline.">
 <script type="application/ld+json">
 <!--include:schema-->
+</script>
+<script>
+/* Theme before first paint: the same choice the website uses. */
+(function () {
+  try {
+    var c = localStorage.getItem("pipomaker_theme") || "system";
+    var dark = c === "dark" || (c === "system" && window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches);
+    var r = document.documentElement;
+    r.dataset.theme = dark ? "dark" : "light";
+    r.dataset.text = localStorage.getItem("pipomaker_textsize") || "m";
+    r.dataset.accent = localStorage.getItem("pipomaker_accent") || "ink";
+  } catch (e) {}
+})();
 </script>
 <style>
 <!--include:styles.css-->

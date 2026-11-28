@@ -69,6 +69,16 @@
       "icon3d": "offline"
     },
     {
+      "slug": "blog/",
+      "file": "blog/index.html",
+      "nav": "Blog",
+      "title": "Blog — Invoicing, VAT and Quotations for Small Businesses — PI & PO Maker",
+      "description": "Practical guides on proforma invoices, quotations, purchase orders and getting VAT right on your documents — for small trading and manufacturing businesses.",
+      "h1": "Blog",
+      "lede": "Practical notes on invoices, quotations and VAT — the paperwork side of running a small business.",
+      "icon3d": "chat"
+    },
+    {
       "slug": "privacy/",
       "file": "privacy/index.html",
       "nav": "Privacy",

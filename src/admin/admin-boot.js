@@ -166,4 +166,5 @@ const render = () => {
 };
 
 state.page = pageFromHash();
-render();
+// The app's data is read from device storage once, before the first draw.
+loadAppDBCache().then(render, render);

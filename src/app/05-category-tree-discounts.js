@@ -134,7 +134,7 @@ const openCategoryPicker = (onPick, opts = {}) => {
         const alreadyPicked = excludeKeys.has(key);
         const row = el("div", { class: "picker-row" + (hasKids ? " has-kids" : "") + (alreadyPicked ? " picker-disabled" : "") });
         if (multi) {
-          const cb = el("input", { type: "checkbox", class: "picker-cb", style: { flex: "none", width: "18px", height: "18px", accentColor: "#1F4E79", cursor: alreadyPicked ? "not-allowed" : "pointer" } });
+          const cb = el("input", { type: "checkbox", class: "picker-cb", style: { flex: "none", width: "18px", height: "18px", accentColor: "var(--primary)", cursor: alreadyPicked ? "not-allowed" : "pointer" } });
           if (alreadyPicked) cb.disabled = true;
           if (selectedByKey.has(key)) cb.checked = true;
           cb.addEventListener("change", () => {

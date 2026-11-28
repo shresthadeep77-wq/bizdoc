@@ -39,6 +39,10 @@ const ICON_PATHS = {
   wifi: 'M2 8.8a15 15 0 0120 0M5.5 12.4a10 10 0 0113 0M9 16a5 5 0 016 0M12 20h.01',
   message: 'M21 11.5a8.4 8.4 0 01-12.1 7.6L3 21l1.9-5.6A8.5 8.5 0 1121 11.5z',
   lock: 'M6 11h12a1 1 0 011 1v8a1 1 0 01-1 1H6a1 1 0 01-1-1v-8a1 1 0 011-1zM8 11V7a4 4 0 018 0v4',
+  sun: 'M12 17a5 5 0 100-10 5 5 0 000 10zM12 1v2M12 21v2M4.2 4.2l1.4 1.4M18.4 18.4l1.4 1.4M1 12h2M21 12h2M4.2 19.8l1.4-1.4M18.4 5.6l1.4-1.4',
+  moon: 'M21 12.8A9 9 0 1111.2 3a7 7 0 009.8 9.8z',
+  phone: 'M8 2h8a2 2 0 012 2v16a2 2 0 01-2 2H8a2 2 0 01-2-2V4a2 2 0 012-2zM11 18h2',
+  back: 'M15 18l-6-6 6-6',
 };
 // Icons drawn filled rather than stroked.
 const FILLED_ICONS = new Set(["whatsapp", "starFilled"]);
