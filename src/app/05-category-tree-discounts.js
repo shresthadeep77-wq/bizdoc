@@ -222,11 +222,24 @@ const bizDocs = () => db.documents.filter(d => d.businessId === db.activeBusines
 
 // Document type config — add a new type here and it flows through numbering, forms, and preview.
 const DOC_TYPES = {
-  PI: { label: "Proforma Invoice", shortLabel: "PI", seqKey: "nextPi", fmtKey: "piFormat", defaultFmt: "{YYYY}{####}", partyLabel: "Customer", title: "PRO FORMA INVOICE", numLabel: "Invoice #", hasExpiry: true, expiryLabel: "Expiration Date", validityKey: "piValidityDays", defaultValidity: 5 },
+  PI: { label: "Proforma Invoice", shortLabel: "PI", seqKey: "nextPi", fmtKey: "piFormat", defaultFmt: "PI-{YYYY}-{####}", partyLabel: "Customer", title: "PRO FORMA INVOICE", numLabel: "Invoice #", hasExpiry: true, expiryLabel: "Expiration Date", validityKey: "piValidityDays", defaultValidity: 5 },
   PO: { label: "Purchase Order", shortLabel: "PO", seqKey: "nextPo", fmtKey: "poFormat", defaultFmt: "PO-{YYYY}-{####}", partyLabel: "Supplier", title: "PURCHASE ORDER", numLabel: "PO #", hasExpiry: true, expiryLabel: "Delivery By", validityKey: "poValidityDays", defaultValidity: 30 },
   QT: { label: "Quotation", shortLabel: "QT", seqKey: "nextQt", fmtKey: "qtFormat", defaultFmt: "QT-{YYYY}-{####}", partyLabel: "Customer", title: "QUOTATION", numLabel: "Quotation #", hasExpiry: true, expiryLabel: "Valid Until", validityKey: "qtValidityDays", defaultValidity: 15, convertsTo: ["PI", "INV"] },
-  INV: { label: "Tax Invoice", shortLabel: "INV", seqKey: "nextInv", fmtKey: "invFormat", defaultFmt: "INV-{YYYY}-{####}", partyLabel: "Customer", title: "TAX INVOICE", numLabel: "Invoice #", hasExpiry: false, convertsTo: ["DN"] },
+  INV: { label: "Tax Invoice", shortLabel: "INV", seqKey: "nextInv", fmtKey: "invFormat", defaultFmt: "INV-{YYYY}-{####}", partyLabel: "Customer", title: "TAX INVOICE", numLabel: "Invoice #", hasExpiry: false, convertsTo: ["DN", "CN"] },
   DN: { label: "Delivery Note", shortLabel: "DN", seqKey: "nextDn", fmtKey: "dnFormat", defaultFmt: "DN-{YYYY}-{####}", partyLabel: "Deliver To", title: "DELIVERY NOTE", numLabel: "Delivery Note #", hasExpiry: false, hidePrices: true, hasDelivery: true },
+  // Made only from a tax invoice (Convert → Credit note), for returns or a
+  // price correction. It lowers what the customer owes on that invoice.
+  CN: { label: "Credit Note", shortLabel: "CN", seqKey: "nextCn", fmtKey: "cnFormat", defaultFmt: "CN-{YYYY}-{####}", partyLabel: "Customer", title: "CREDIT NOTE", numLabel: "Credit Note #", hasExpiry: false },
+};
+// Payment receipts are numbered like documents, but are not a document type.
+const RECEIPT_CFG = { label: "Payment receipt", shortLabel: "RCPT", seqKey: "nextRcpt", fmtKey: "rcptFormat", defaultFmt: "RCPT-{YYYY}-{####}" };
+const numberingCfg = (type) => DOC_TYPES[type] || (type === "RCPT" ? RECEIPT_CFG : null);
+// How a document is named in lists and messages: "INV-2026-0001". The type is
+// added only when the number does not already start with it ("PI 20260001").
+const docLabel = (d) => {
+  const t = (DOC_TYPES[d.type] || {}).shortLabel || d.type || "";
+  const n = String(d.number || "");
+  return n.toUpperCase().startsWith(t.toUpperCase()) ? n : `${t} ${n}`.trim();
 };
 let docTypeFilter = "All";
 
@@ -247,7 +260,8 @@ const TERM_PRESETS = [
   "Any bank charges are to be borne by the buyer.",
 ];
 
-const formatDocNumber = (fmtStr, seq, date) => {
+// code: the business short code for {BIZ}; defaults to the active business.
+const formatDocNumber = (fmtStr, seq, date, code) => {
   const d = parseLocalDate(date || today());
   return fmtStr
     .replace('{YYYY}', d.getFullYear())
@@ -256,5 +270,24 @@ const formatDocNumber = (fmtStr, seq, date) => {
     .replace('{DD}', String(d.getDate()).padStart(2, '0'))
     .replace('{####}', String(seq).padStart(4, '0'))
     .replace('{###}', String(seq).padStart(3, '0'))
-    .replace('{BIZ}', activeBiz()?.shortCode || '');
+    .replace('{FY}', fiscalYearOf(localISODate(d)) || `${d.getFullYear()}`)
+    .replace('{BIZ}', code ?? (activeBiz()?.shortCode || ''));
+};
+
+// The next running number for a type. A pattern with {FY} starts again at 1
+// when a new Nepali fiscal year begins (1 Shrawan).
+const nextSeqFor = (biz, type, date = today()) => {
+  const cfg = numberingCfg(type);
+  const seq = Number(biz[cfg.seqKey]) || 1;
+  const fmtStr = biz[cfg.fmtKey] || cfg.defaultFmt;
+  if (!fmtStr.includes("{FY}")) return seq;
+  const fy = fiscalYearOf(date);
+  const last = (biz.seqFY || {})[type];
+  return fy && last && last !== fy ? 1 : seq;
+};
+// Remember which fiscal year a type's running number belongs to.
+const recordSeqFY = (biz, type, date = today()) => {
+  const fy = fiscalYearOf(date);
+  if (!fy) return;
+  biz.seqFY = { ...(biz.seqFY || {}), [type]: fy };
 };

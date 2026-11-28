@@ -57,13 +57,7 @@ const renderDashboard = () => {
   const create = el("section", { class: "card", "aria-labelledby": "dash-create" });
   create.appendChild(el("h2", { class: "card-title", id: "dash-create" }, "Create a document"));
   const grid = el("div", { class: "dash-create-grid" });
-  [
-    ["PI", "Proforma invoice", "Quote to pay against"],
-    ["QT", "Quotation", "Valid for set days"],
-    ["INV", "Tax invoice", "With VAT"],
-    ["PO", "Purchase order", "To a supplier"],
-    ["DN", "Delivery note", "Prices hidden"],
-  ].forEach(([type, label, hint], i) => {
+  NEW_DOC_CHOICES.forEach(([type, label, hint], i) => {
     const b = el("button", { class: "dash-create" + (i === 0 ? " primary" : ""), type: "button", onclick: () => startNewDoc(type) });
     b.appendChild(el("span", { class: "dash-create-art" }, icon3d(DOC_TYPE_ICON3D[type], 44)));
     const t = el("span", { class: "dash-create-text" });
@@ -118,6 +112,7 @@ const renderDashboard = () => {
   const expiring = docs.map(d => ({ d, x: docExpiryState(d) })).filter(r => r.x)
     .sort((a, b) => a.x.days - b.x.days).slice(0, 5);
   const drafts = docs.filter(d => d.status === "Draft");
+  const overdue = docs.map(d => ({ d, late: invoiceOverdueDays(d) })).filter(r => r.late > 0).sort((a, b) => b.late - a.late);
   // Everything lives on this device until it is backed up, so an overdue
   // backup comes before anything else here.
   const due = backupDue();
@@ -132,19 +127,33 @@ const renderDashboard = () => {
     box.appendChild(el("button", { class: "btn btn-primary", type: "button", onclick: (e) => gdriveBackup(e.currentTarget) }, ic("cloud", "Back up to Google Drive")));
     attention.appendChild(box);
   }
-  if (!expiring.length && !drafts.length && !due) {
+  if (!expiring.length && !drafts.length && !due && !overdue.length) {
     attention.appendChild(el("p", { class: "dash-empty" }, docs.length
       ? "Nothing waiting — no drafts, and no quotations or proformas about to expire."
       : "Documents that are still drafts or about to expire will appear here."));
-  } else if (expiring.length || drafts.length) {
+  } else if (expiring.length || drafts.length || overdue.length) {
     const ul = el("ul", { class: "dash-attn-list" });
+    // Money owed comes first.
+    overdue.slice(0, 5).forEach(({ d, late }) => {
+      const cust = db.customers.find(c => c.id === d.customerId);
+      const li = el("li");
+      const b = el("button", { type: "button", onclick: () => openDocPreview(d) });
+      b.appendChild(el("span", { class: "dash-attn-dot overdue", "aria-hidden": "true" }));
+      const t = el("span", { class: "dash-attn-text" });
+      t.appendChild(el("span", { class: "dash-attn-title" }, `${docLabel(d)} · ${d.currency} ${fmt(balanceDue(d))} due`));
+      t.appendChild(el("span", { class: "dash-attn-sub" }, `${cust ? cust.companyName : "—"} · overdue by ${late} day${late === 1 ? "" : "s"}`));
+      b.appendChild(t);
+      li.appendChild(b);
+      ul.appendChild(li);
+    });
+    if (overdue.length > 5) ul.appendChild(el("li", { class: "dash-attn-more" }, `and ${overdue.length - 5} more overdue`));
     expiring.forEach(({ d, x }) => {
       const cust = db.customers.find(c => c.id === d.customerId);
       const li = el("li");
       const b = el("button", { type: "button", onclick: () => openDocPreview(d) });
       b.appendChild(el("span", { class: "dash-attn-dot " + x.tone, "aria-hidden": "true" }));
       const t = el("span", { class: "dash-attn-text" });
-      t.appendChild(el("span", { class: "dash-attn-title" }, `${DOC_TYPES[d.type].shortLabel} #${d.number}`));
+      t.appendChild(el("span", { class: "dash-attn-title" }, `${docLabel(d)}`));
       t.appendChild(el("span", { class: "dash-attn-sub" }, `${cust ? cust.companyName : "—"} · ${x.label}`));
       b.appendChild(t);
       li.appendChild(b);
@@ -177,7 +186,7 @@ const renderDashboard = () => {
     monthCard.appendChild(el("p", { class: "dash-empty" }, "No documents dated this month yet."));
   } else {
     const tbl = el("div", { class: "dash-month" });
-    ["INV", "PI", "QT", "PO", "DN"].forEach(t => {
+    ["INV", "CN", "PI", "QT", "PO", "DN"].forEach(t => {
       const list = monthDocs.filter(d => d.type === t);
       if (!list.length) return;
       const row = el("div", { class: "dash-month-row" });
@@ -203,6 +212,8 @@ const renderDashboard = () => {
     head.appendChild(el("h2", { class: "card-title", id: "dash-recent", style: { margin: 0 } }, "Recent documents"));
     head.appendChild(el("button", { class: "dash-link", type: "button", onclick: () => navigateTo("documents") }, "See all →"));
     rc.appendChild(head);
+    rc.classList.add("list-table");
+    rc.appendChild(listHead("Document", [["Customer", "d-cust"], ["Date", "d-date"], ["Total", "d-total num"]]));
     recent.forEach(d => rc.appendChild(renderDocListItem(d)));
     wrap.appendChild(rc);
   }

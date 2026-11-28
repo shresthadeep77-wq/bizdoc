@@ -30,7 +30,7 @@ const load = (saved) => {
   };
   vm.createContext(ctx);
   const code = FILES.map(f => fs.readFileSync(path.join(APP, f), "utf8")).join("\n\n")
-    + "\n;this.api = { getDb: () => db, setDb: (d) => { db = d; }, normalizeDB, amountToWords, toCategoryVat, isCalcV2, round2, money, fmt, makeLine, priceLine, computeDocTotals, legacyDocTotals, docSummaryRows, categoryTaxFor, productTaxFor, CALC_VERSION };";
+    + "\n;this.api = { getDb: () => db, setDb: (d) => { db = d; }, normalizeDB, amountToWords, toCategoryVat, isCalcV2, round2, money, fmt, makeLine, priceLine, computeDocTotals, legacyDocTotals, docSummaryRows, categoryTaxFor, productTaxFor, migrateVatModel, CALC_VERSION };";
   vm.runInContext(code, ctx);
   return ctx.api;
 };
@@ -435,4 +435,40 @@ test("Editing a line's VAT rate on the document re-splits a VAT-inclusive price"
   near(li.unitRate, 107.61904761904762, 1e-9);
   assert.equal(d.totals.tax, 5.38);
   assert.equal(d.totals.total, 113, "the price including VAT is still what is charged");
+});
+
+test("VAT model move: one standard rate, and price-includes-VAT moves onto each product", () => {
+  // Settings said 13%, but "Default VAT (All categories)" said 0% and was the one in use.
+  const { api, biz } = setup({ "": { rate: 0, includesVat: false }, CPVC: { rate: 13, includesVat: true }, PVC: { rate: 5, includesVat: false } });
+  const db = api.getDb();
+  db.products = [product(113, "CPVC", { id: 1, businessId: 1 }), product(100, "PVC", { id: 2, businessId: 1 }), product(50, "", { id: 3, businessId: 1 }),
+    product(80, "PVC", { id: 4, businessId: 1, taxOverride: { rate: 0, includesVat: true } })];
+  const before = db.products.map(p => plain(api.productTaxFor(biz, p)));
+  assert.equal(api.migrateVatModel(biz), true);
+  assert.equal(biz.taxRate, 0, "the rate documents were actually using becomes the standard rate");
+  assert.equal(biz.categoryTax[""], undefined, "no second default left behind");
+  assert.deepEqual(plain(biz.categoryTax.CPVC), { rate: 13 }, "categories keep only a rate");
+  assert.deepEqual(db.products.map(p => p.priceIncludesVat), [true, false, false, true]);
+  // Every product is taxed exactly as before.
+  const after = db.products.map(p => plain(api.productTaxFor(biz, p)));
+  after.forEach((t, i) => { assert.equal(t.rate, before[i].rate, "rate " + i); assert.equal(t.includesVat, before[i].includesVat, "incl " + i); });
+  assert.equal(api.migrateVatModel(biz), false, "runs once");
+});
+
+test("A credit note keeps its type when saved data is loaded again", () => {
+  const api = load({ businesses: [{ id: 1, name: "T" }], customers: [], products: [],
+    documents: [{ id: 9, businessId: 1, type: "CN", number: "CN-2026-0001", lineItems: [], totals: {} }] });
+  assert.equal(api.getDb().documents[0].type, "CN");
+});
+
+test("Prices shown including VAT: the items line already holds the VAT, so the summary adds up", () => {
+  const { api, biz } = setup({ CPVC: { rate: 13, includesVat: true } });
+  const li = api.makeLine({ product: product(250, "CPVC"), qty: 1, biz });
+  const off = doc(api, [li], { separateVat: false });
+  const s = api.docSummaryRows(off);
+  assert.equal(s.rows.length, 1);
+  assert.equal(s.rows[0].label, "Items total (incl. VAT)");
+  assert.equal(s.rows[0].value, off.totals.total, "items incl. VAT = grand total when there are no charges");
+  assert.equal(s.grandLabel, "GRAND TOTAL (incl. VAT)");
+  assert.match(s.note, /Includes VAT @ 13%: 28\.76/);
 });

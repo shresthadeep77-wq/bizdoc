@@ -173,7 +173,7 @@ ${[21, 31, 41].map(x => `<circle cx="${x}" cy="27" r="3.2" fill="#fff"/>`).join(
 };
 
 // Which 3D icon belongs to each document type.
-const DOC_TYPE_ICON3D = { PI: "proforma", PO: "purchase", QT: "quotation", INV: "invoice", DN: "delivery" };
+const DOC_TYPE_ICON3D = { PI: "proforma", PO: "purchase", QT: "quotation", INV: "invoice", DN: "delivery", CN: "invoice" };
 
 let _icon3dSeq = 0;
 // Markup, for static pages and for innerHTML.

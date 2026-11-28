@@ -1,18 +1,45 @@
 // ==================== DOCUMENT BUILDER ====================
 // A business's starting terms text: the preset marked as default in Settings,
 // falling back to the free-text "Default Terms of Sale".
-const defaultTermsFor = (biz) => {
+// A type can have its own terms (Settings → Terms of sale → per type).
+const defaultTermsFor = (biz, type) => {
+  const own = type && biz.typeTerms && String(biz.typeTerms[type] || "").trim();
+  if (own) return biz.typeTerms[type];
   const preset = (biz.termsPresets || []).find(p => p.id === biz.defaultTermsPresetId);
   return (preset ? preset.text : biz.terms) || "";
 };
+// When a tax invoice is due: its date plus the business's payment days.
+const dueDateFor = (biz, type, date) =>
+  type === "INV" && Number(biz.invDueDays) > 0 ? addDays(date, Number(biz.invDueDays)) : "";
 
 // Does this business have at least one usable bank account?
-const hasUsableBank = (biz) => (biz.banks || []).some(b => b.bankName || b.accountName || b.accountNumber);
+const hasUsableBank = (biz) => (biz.banks || []).some(b => b.bankName || b.accountName || b.accountNumber)
+  || shownWallets(biz).length > 0;
+const shownWallets = (biz) => (biz.wallets || []).filter(w => w.show !== false && (w.number || w.qr));
+
+// Which bank accounts a document prints. One account unless "All accounts" is
+// chosen on purpose: the document's own choice, else the business default,
+// else the first account. (Older documents saved with no choice follow the
+// default too, rather than listing every account.)
+const ALL_BANKS = "__all__";
+const usableBanks = (biz) => (Array.isArray(biz.banks) ? biz.banks : []).filter(b => b.bankName || b.accountName || b.accountNumber || b.notes);
+const defaultBankFor = (biz) => {
+  const banks = usableBanks(biz);
+  if (biz.defaultBankId === ALL_BANKS) return ALL_BANKS;
+  return (banks.find(b => b.id === biz.defaultBankId) || banks[0] || {}).id || "";
+};
+const banksForDoc = (d, biz) => {
+  const banks = usableBanks(biz);
+  const pick = d.bankId === ALL_BANKS || banks.some(b => b.id === d.bankId) ? d.bankId : defaultBankFor(biz);
+  if (pick === ALL_BANKS) return banks;
+  const one = banks.find(b => b.id === pick);
+  return one ? [one] : banks.slice(0, 1);
+};
 
 const startNewDoc = (type) => {
   const biz = activeBiz();
   const cfg = DOC_TYPES[type];
-  const seq = biz[cfg.seqKey] || 1;
+  const seq = nextSeqFor(biz, type);
   const numberFormat = biz[cfg.fmtKey] || cfg.defaultFmt;
   docBuilder = {
     type,
@@ -22,7 +49,7 @@ const startNewDoc = (type) => {
     expiryDate: cfg.hasExpiry ? addDays(today(), Number(biz[cfg.validityKey] ?? cfg.defaultValidity) || cfg.defaultValidity) : "",
     customerId: null,
     // Defaults from Settings; both are changeable in the builder's Details step.
-    bankId: biz.defaultBankId || null,
+    bankId: defaultBankFor(biz) || null,
     showBanks: hasUsableBank(biz),
     showTerms: true,
     status: "Draft",
@@ -34,7 +61,10 @@ const startNewDoc = (type) => {
     showDiscountedRate: true,
     lineItems: [],
     totals: { subtotal: 0, taxable: 0, taxRate: biz.taxRate || 0, tax: 0, delivery: 0, freight: 0, insurance: 0, legal: 0, inspection: 0, other1: 0, other1Label: "", other2: 0, other2Label: "", total: 0 },
-    terms: defaultTermsFor(biz),
+    terms: defaultTermsFor(biz, type),
+    dueDate: dueDateFor(biz, type, today()),
+    noVat: biz.vatRegistered === false,
+    locationId: biz.defaultLocationId || "",
     shipping: { deliveryLocation: "", freightType: "land", shipDate: biz.defaultShipNote || "to be discussed", grossWeight: "", cubicWeight: "", totalPackages: "" },
     showExport: false,
     additional: { origin: "NEPAL", embarkation: "", discharge: "", reason: "" },
@@ -42,6 +72,16 @@ const startNewDoc = (type) => {
   };
   openDocBuilder();
 };
+
+// The parts of a document a person sets. Leaves out the builder's own working
+// state (keys starting with _) and the totals worked out from the items, which
+// are recalculated as steps are drawn and would look like changes.
+const DERIVED_TOTALS = ["subtotal", "taxable", "tax", "total"];
+const docFingerprint = (d) => JSON.stringify(d, function (k, v) {
+  if (k.charAt(0) === "_") return undefined;
+  if (this && this === d.totals && DERIVED_TOTALS.includes(k)) return undefined;
+  return v;
+});
 
 const editDoc = (d, opts = {}) => {
   docBuilder = JSON.parse(JSON.stringify(d));
@@ -101,10 +141,15 @@ const offerCategoryVatSwitch = () => {
 const convertDoc = (src, targetType) => {
   const biz = activeBiz();
   const cfg = DOC_TYPES[targetType];
-  const seq = biz[cfg.seqKey] || 1;
+  const seq = nextSeqFor(biz, targetType);
   const numberFormat = biz[cfg.fmtKey] || cfg.defaultFmt;
   const copy = JSON.parse(JSON.stringify(src));
   copy.type = targetType;
+  copy.dueDate = dueDateFor(biz, targetType, today());
+  // Payments belong to the invoice they were made against, not to copies.
+  delete copy.payments; delete copy.lastReminder;
+  copy.noVat = biz.vatRegistered === false;
+  if (copy.status === "Paid") copy.status = "Draft";
   copy.number = formatDocNumber(numberFormat, seq, today());
   copy._seq = seq;
   copy.id = undefined;              // a brand-new record
@@ -136,8 +181,8 @@ const convertDoc = (src, targetType) => {
   docBuilder = copy;
   openDocBuilder();
   toast(wasOld || retaxed
-    ? `Converting ${DOC_TYPES[src.type].shortLabel} #${src.number} → ${cfg.shortLabel}, with VAT from each product's category as set today`
-    : `Converting ${DOC_TYPES[src.type].shortLabel} #${src.number} → ${cfg.shortLabel}`, "ok", wasOld || retaxed ? 4500 : 1800);
+    ? `Converting ${docLabel(src)} → ${cfg.shortLabel}, with VAT from each product's category as set today`
+    : `Converting ${docLabel(src)} → ${cfg.shortLabel}`, "ok", wasOld || retaxed ? 4500 : 1800);
 };
 
 // Re-apply the selected customer's rate card to every line that came from the
@@ -193,6 +238,9 @@ const applyLineDiscount = (li, pct, rateInp) => {
 
 // Totals come from the calculation engine (05b-vat-and-totals.js).
 const recomputeTotals = () => {
+  if (docBuilder.noVat && isCalcV2(docBuilder)) {
+    docBuilder.lineItems.forEach(li => { if (Number(li.taxRate) !== 0) { li.taxRate = 0; li.taxEdited = true; } });
+  }
   computeDocTotals(docBuilder);
   if (!docBuilder.shipping) docBuilder.shipping = {};
   const gw = docBuilder.lineItems.reduce((s, li) => s + (li.qty * (li.weight || 0)), 0);
@@ -233,53 +281,116 @@ const openDocBuilder = () => {
     inputField("Date", "date", docBuilder, { type: "date" }),
   ]));
   if (DOC_TYPES[docBuilder.type].hasExpiry) wrap.appendChild(inputField(DOC_TYPES[docBuilder.type].expiryLabel, "expiryDate", docBuilder, { type: "date" }));
+  if (docBuilder.type === "INV") wrap.appendChild(inputField("Payment due", "dueDate", docBuilder, { type: "date", hint: "Blank for no due date. Overdue invoices show on the Dashboard." }));
+  // A business with more than one address picks which one this document shows.
+  const locs = activeBiz().locations || [];
+  if (locs.length) {
+    const lf = el("div", { class: "field" });
+    lf.appendChild(el("label", { for: "doc-loc" }, "Address on this document"));
+    const ls = el("select", { id: "doc-loc", onchange: (e) => docBuilder.locationId = e.target.value });
+    ls.appendChild(el("option", { value: "" }, "Main address"));
+    locs.forEach(l => ls.appendChild(el("option", { value: l.id, selected: docBuilder.locationId === l.id }, l.label || l.address1 || "Other address")));
+    lf.appendChild(ls);
+    wrap.appendChild(lf);
+  }
 
   // Customer
   const custField = el("div", { class: "field" });
   custField.appendChild(el("label", { for: "doc-party" }, `${DOC_TYPES[docBuilder.type].partyLabel} *`));
-  const custSel = el("select", { id: "doc-party", onchange: (e) => {
-    if (e.target.value === "__new__") {
-      openCustomerModal(null, (newCust) => {
-        docBuilder.customerId = newCust.id;
-        refreshCustSel();
-        toast(`${newCust.companyName} added and selected`);
-      });
-      return;
-    }
-    selectCustomer(parseInt(e.target.value));
-  }});
   // Every way a customer becomes selected goes through here, so the lines are
   // always priced with that customer's discounts — including when a search
   // narrows the list to one and it is picked automatically.
   const selectCustomer = (id) => {
     if (docBuilder.customerId === id) return;
     docBuilder.customerId = id;
+    const pickedCust = db.customers.find(c => c.id === id);
+    if (pickedCust && pickedCust.vatExempt && !docBuilder.noVat && isCalcV2(docBuilder) && activeBiz().vatRegistered !== false) {
+      docBuilder.noVat = true;
+      if (docBuilder._syncVatSwitch) docBuilder._syncVatSwitch();
+      toast(`VAT off: ${pickedCust.companyName} is VAT exempt. Turn it back on under Charges if needed.`, "ok", 4500);
+    }
     const n = repriceLineItems();
     renderResults();
     drawNpDisc();
     drawDiscLink();
     if (n) { recomputeTotals(); rerenderLI(); updateTotals(); toast(`${n} line${n === 1 ? "" : "s"} re-priced for this customer`); }
   };
-  const custSearch = el("input", { type: "search", "aria-label": "Search " + DOC_TYPES[docBuilder.type].partyLabel.toLowerCase() + "s", placeholder: "Search " + DOC_TYPES[docBuilder.type].partyLabel.toLowerCase() + "...", style: { marginBottom: "8px" } });
-  const refreshCustSel = (q = "") => {
-    custSel.innerHTML = "";
-    custSel.appendChild(el("option", { value: "" }, "-- select --"));
-    const cTerms = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
-    const matches = bizCustomers().filter(c => {
-      if (!cTerms.length) return true;
-      const hay = ("c" + String(c.id).padStart(4, "0") + " " + c.id + " " + c.companyName + " " +
-        c.contactName + " " + c.phone + " " + (c.vatNo || "")).toLowerCase();
-      return cTerms.every(t => hay.includes(t));
-    });
-    matches.forEach(c => {
-      const o = el("option", { value: c.id }, `C${String(c.id).padStart(4, "0")} — ${c.companyName} (${c.contactName})`);
-      if (docBuilder.customerId === c.id) o.selected = true;
-      custSel.appendChild(o);
-    });
-    if (cTerms.length && matches.length === 1) { custSel.value = matches[0].id; selectCustomer(matches[0].id); }
-    custSel.appendChild(el("option", { value: "__new__" }, "+ Add new..."));
+
+  // One searchable picker: type to narrow the list, tap a name to choose it.
+  // "+ New …" at the bottom adds one without leaving the document.
+  const partyWord = DOC_TYPES[docBuilder.type].partyLabel.toLowerCase();
+  const custLabel = (c) => c ? `${c.companyName}${c.contactName ? " (" + c.contactName + ")" : ""}` : "";
+  const custInput = el("input", { id: "doc-party", type: "text", autocomplete: "off",
+    role: "combobox", "aria-expanded": "false", "aria-controls": "doc-party-list", "aria-autocomplete": "list",
+    placeholder: `Search or pick a ${partyWord}…` });
+  const custList = el("div", { id: "doc-party-list", class: "party-list", role: "listbox", hidden: true });
+  const custBox = el("div", { class: "party-picker" }, [custInput, custList]);
+  const showSelected = () => {
+    custInput.value = custLabel(db.customers.find(c => c.id === docBuilder.customerId));
+  };
+  const closeList = () => { custList.hidden = true; custInput.setAttribute("aria-expanded", "false"); };
+  const pick = (c) => {
+    selectCustomer(c.id);
+    showSelected();
+    closeList();
     drawDiscLink();
   };
+  const addNew = () => {
+    closeList();
+    openCustomerModal(null, (newCust) => {
+      selectCustomer(newCust.id);
+      showSelected();
+      drawDiscLink();
+      toast(`${newCust.companyName} added and selected`);
+    });
+  };
+  const drawList = (q = "") => {
+    custList.innerHTML = "";
+    const terms = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const matches = bizCustomers().filter(c => {
+      if (!terms.length) return true;
+      const hay = ("c" + String(c.id).padStart(4, "0") + " " + c.id + " " + c.companyName + " " +
+        c.contactName + " " + c.phone + " " + (c.vatNo || "")).toLowerCase();
+      return terms.every(t => hay.includes(t));
+    });
+    matches.slice(0, 50).forEach(c => {
+      const row = el("button", { type: "button", role: "option", class: "party-opt" + (c.id === docBuilder.customerId ? " is-on" : ""),
+        "aria-selected": c.id === docBuilder.customerId ? "true" : "false",
+        onmousedown: (e) => e.preventDefault(), onclick: () => pick(c) });
+      row.appendChild(el("span", { class: "party-opt-name" }, c.companyName));
+      const sub = [c.contactName, c.phone].filter(Boolean).join(" · ");
+      if (sub) row.appendChild(el("span", { class: "party-opt-sub" }, sub));
+      custList.appendChild(row);
+    });
+    if (!matches.length) custList.appendChild(el("div", { class: "party-empty" }, `No ${partyWord} matches "${q.trim()}".`));
+    custList.appendChild(el("button", { type: "button", class: "party-opt party-new",
+      onmousedown: (e) => e.preventDefault(), onclick: addNew }, ic("plusCircle", `New ${partyWord}`)));
+    custList.hidden = false;
+    custInput.setAttribute("aria-expanded", "true");
+  };
+  custInput.addEventListener("focus", () => { custInput.select(); drawList(""); });
+  custInput.addEventListener("input", (e) => drawList(e.target.value));
+  custInput.addEventListener("keydown", (e) => {
+    const opts = [...custList.querySelectorAll(".party-opt")];
+    if (e.key === "Escape") { showSelected(); closeList(); }
+    else if (e.key === "ArrowDown" && opts.length) { e.preventDefault(); opts[0].focus(); }
+    else if (e.key === "Enter") {
+      e.preventDefault();
+      const first = custList.querySelector(".party-opt:not(.party-new)");
+      if (first) first.click();
+    }
+  });
+  custList.addEventListener("keydown", (e) => {
+    const opts = [...custList.querySelectorAll(".party-opt")];
+    const i = opts.indexOf(document.activeElement);
+    if (e.key === "ArrowDown") { e.preventDefault(); (opts[i + 1] || opts[0]).focus(); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); i <= 0 ? custInput.focus() : opts[i - 1].focus(); }
+    else if (e.key === "Escape") { showSelected(); closeList(); custInput.focus(); }
+  });
+  // Leaving the picker without choosing puts back the chosen name.
+  custBox.addEventListener("focusout", () => setTimeout(() => {
+    if (!custBox.contains(document.activeElement)) { showSelected(); closeList(); }
+  }, 0));
 
   // Shortcut to this customer's rate card, so changing a category's % doesn't
   // mean abandoning the document you're in the middle of. Their editor opens on
@@ -297,10 +408,10 @@ const openDocBuilder = () => {
         ? `${rules.length} categor${rules.length === 1 ? "y" : "ies"} discounted`
         : "No discounts set — pays list price"));
   };
-  refreshCustSel();
-  custSearch.addEventListener("input", (e) => refreshCustSel(e.target.value));
-  custField.appendChild(custSearch);
-  custField.appendChild(custSel);
+
+  showSelected();
+  drawDiscLink();
+  custField.appendChild(custBox);
   custField.appendChild(discLinkRow);
   wrap.appendChild(custField);
 
@@ -311,20 +422,26 @@ const openDocBuilder = () => {
   // Shipping details — available for every document type.
   let grossInp = null;
   {
-    const shipCard = el("div", { class: "card", style: { padding: "12px", marginBottom: "12px", background: "var(--surface-2)" } });
-    shipCard.appendChild(el("div", { style: { fontWeight: 600, marginBottom: 8 } }, "Shipping details"));
+    // Asked for once the items are in (so the weight can be worked out), in
+    // the last step — or the Delivery step on a delivery note.
+    const shipCard = el("section", { class: "form-section ship-section" });
+    shipCard.appendChild(el("h3", { class: "form-section-title" }, "Shipping"));
     shipCard.appendChild(inputField("Delivery location / site (optional)", "deliveryLocation", docBuilder.shipping, { placeholder: "e.g. Construction site, Sudal-9, Bhaktapur" }));
-    shipCard.appendChild(el("div", { class: "row" }, [
-      selectField("Freight", "freightType", docBuilder.shipping, ["land", "sea", "air"]),
-      inputField("Ship Date", "shipDate", docBuilder.shipping),
+    shipCard.appendChild(el("div", { class: "row pair" }, [
+      selectField("Ship by", "freightType", docBuilder.shipping, ["land", "sea", "air"]),
+      inputField("Ship date", "shipDate", docBuilder.shipping, { placeholder: "e.g. 5 Dec, or to be discussed" }),
     ]));
     const grossField = el("div", { class: "field" });
-    grossField.appendChild(el("label", { for: "doc-gross" }, "Est. Gross Weight (auto)"));
-    grossInp = el("input", { id: "doc-gross", value: docBuilder.shipping.grossWeight || "", oninput: (e) => { docBuilder.shipping.grossWeight = e.target.value; docBuilder.shipping._userSetWeight = true; }});
+    grossField.appendChild(el("label", { for: "doc-gross" }, "Gross weight"));
+    grossInp = el("input", { id: "doc-gross", value: docBuilder.shipping.grossWeight || "", placeholder: "Auto",
+      oninput: (e) => { docBuilder.shipping.grossWeight = e.target.value; docBuilder.shipping._userSetWeight = true; }});
     grossField.appendChild(grossInp);
-    shipCard.appendChild(grossField);
-    shipCard.appendChild(inputField("Total Packages", "totalPackages", docBuilder.shipping));
-    wrap.appendChild(shipCard);
+    grossField.appendChild(el("div", { class: "hint" }, "Filled in from the items' weights. Type to change it."));
+    shipCard.appendChild(el("div", { class: "row pair" }, [
+      grossField,
+      inputField("Packages", "totalPackages", docBuilder.shipping),
+    ]));
+    (isDelivery ? steps.delivery : steps.details).appendChild(shipCard);
   }
 
   wrap = steps.items;
@@ -347,9 +464,13 @@ const openDocBuilder = () => {
       const row = el("div", { class: "li-row" });
       row.appendChild(el("div", { class: "li-num" }, String(idx + 1)));
       row.appendChild(el("input", { class: "li-desc", placeholder: "Description", "aria-label": "Description", value: li.description, oninput: (e) => { li.description = e.target.value; }}));
-      row.appendChild(el("input", { class: "li-unit", placeholder: "Unit", "aria-label": "Unit", value: li.unit, oninput: (e) => { li.unit = e.target.value; }}));
-      row.appendChild(el("input", { class: "li-qty", type: "number", inputmode: "decimal", placeholder: "Qty", "aria-label": "Quantity", min: "0", value: li.qty, oninput: (e) => { li.qty = Math.max(0, parseFloat(e.target.value) || 0); recomputeTotals(); refreshTotals(); if (docBuilder.shipping._userSetWeight === false || !docBuilder.shipping._userSetWeight) updateGross(); }}));
-      const rateInp = el("input", { class: "li-rate", type: "number", inputmode: "decimal", placeholder: "Rate",
+      // Each small box carries its own caption. On a wide screen the header row
+      // above names the columns, so the captions hide; on a phone the row
+      // stacks and the caption is the only thing saying which box is which.
+      const cell = (cls, caption, input) => el("label", { class: "li-cell " + cls }, [el("span", { class: "li-cap" }, caption), input]);
+      row.appendChild(cell("li-unit", "Unit", el("input", { placeholder: "Unit", "aria-label": "Unit", value: li.unit, oninput: (e) => { li.unit = e.target.value; }})));
+      row.appendChild(cell("li-qty", "Qty", el("input", { type: "number", inputmode: "decimal", placeholder: "Qty", "aria-label": "Quantity", min: "0", value: li.qty, oninput: (e) => { li.qty = Math.max(0, parseFloat(e.target.value) || 0); recomputeTotals(); refreshTotals(); if (docBuilder.shipping._userSetWeight === false || !docBuilder.shipping._userSetWeight) updateGross(); }})));
+      const rateInp = el("input", { type: "number", inputmode: "decimal", placeholder: "Rate",
         "aria-label": v2 ? "Discounted rate, excluding VAT" : "Rate", value: v2 ? round2(li.discountedRate) : li.rate, oninput: (e) => {
         if (v2) li.discountedRate = parseFloat(e.target.value) || 0;
         else li.rate = parseFloat(e.target.value) || 0;
@@ -357,8 +478,9 @@ const openDocBuilder = () => {
         recomputeTotals(); refreshTotals(); rerenderNote(idx);
       }});
       rateInputs[idx] = rateInp;
-      row.appendChild(rateInp);
-      row.appendChild(el("button", { class: "remove-btn", title: "Remove line", onclick: () => { docBuilder.lineItems.splice(idx, 1); recomputeTotals(); rerenderLI(); updateTotals(); updateGross(); }}, "×"));
+      row.appendChild(cell("li-rate", v2 ? "Rate excl. VAT" : "Rate", rateInp));
+      row.appendChild(el("button", { class: "remove-btn", type: "button", title: "Remove line", "aria-label": `Remove line ${idx + 1}`,
+        onclick: () => { docBuilder.lineItems.splice(idx, 1); recomputeTotals(); rerenderLI(); updateTotals(); updateGross(); }}, ic("trash")));
       liList.appendChild(row);
       // Builder-only discount note. Never printed — the document stays silent.
       const note = el("div", { class: "li-note", id: `li-note-${idx}` });
@@ -799,15 +921,78 @@ const openDocBuilder = () => {
   wrap.appendChild(liCard);
 
   wrap = steps.charges;
-  wrap.appendChild(checkboxField(isCalcV2(docBuilder) ? "Show VAT separately in the summary" : "Separate VAT from prices", "separateVat", docBuilder, () => { recomputeTotals(); updateTotals(); }));
+  const bizNoVat = activeBiz().vatRegistered === false;
+  // How VAT is laid out; hidden while this document charges none.
+  const vatLayout = el("div");
+  if (bizNoVat) {
+    wrap.appendChild(el("div", { class: "vat-here" }, "No VAT on this document: the business is not VAT-registered (Settings → Business identity)."));
+  } else if (isCalcV2(docBuilder)) {
+    // VAT on or off for this one document — a sale without VAT, say. Off puts
+    // every line at 0%; on again takes each line's VAT from its category.
+    const vatSwitch = el("label", { class: "toggle-row vat-switch" });
+    const vatCb = el("input", { type: "checkbox" });
+    vatCb.checked = !docBuilder.noVat;
+    vatSwitch.appendChild(vatCb);
+    vatSwitch.appendChild(el("span", {}, "Charge VAT on this document"));
+    wrap.appendChild(vatSwitch);
+    const vatNote = el("div", { class: "hint", style: { margin: "-4px 0 10px" } });
+    const drawVatNote = () => {
+      vatNote.textContent = docBuilder.noVat
+        ? "No VAT: every item is at 0% on this document only." + (docBuilder.type === "INV" ? " The invoice is titled INVOICE, not TAX INVOICE." : "") + " Prices typed including VAT are charged as they are."
+        : "Untick for a sale without VAT. Only this document changes.";
+      vatLayout.style.display = docBuilder.noVat ? "none" : "";
+    };
+    vatCb.addEventListener("change", () => {
+      if (!vatCb.checked) {
+        docBuilder.noVat = true;
+      } else {
+        docBuilder.noVat = false;
+        const biz = activeBiz();
+        docBuilder.lineItems.forEach(li => {
+          const product = li.productId != null ? db.products.find(p => p.id === li.productId) : null;
+          const tax = product ? productTaxFor(biz, product) : categoryTaxFor(biz, li.catPath || []);
+          li.taxRate = tax.rate; li.includesVat = tax.includesVat; li.taxEdited = false;
+        });
+      }
+      recomputeTotals(); rerenderLI(); updateTotals(); drawVatNote();
+      toast(docBuilder.noVat ? "VAT off for this document" : "VAT back on, from each item's category");
+    });
+    wrap.appendChild(vatNote);
+    drawVatNote();
+    docBuilder._syncVatSwitch = () => { vatCb.checked = !docBuilder.noVat; recomputeTotals(); rerenderLI(); updateTotals(); drawVatNote(); };
+  }
+  wrap.appendChild(vatLayout);
+  if (!bizNoVat) vatLayout.appendChild(checkboxField(isCalcV2(docBuilder) ? "Show VAT as a separate line" : "Separate VAT from prices", "separateVat", docBuilder, () => { recomputeTotals(); updateTotals(); }));
   if (isCalcV2(docBuilder)) {
-    wrap.appendChild(el("div", { style: { fontSize: "11.5px", color: "var(--muted)", margin: "-4px 0 10px" } },
-      "Only changes how VAT is laid out in the summary — never the rates or the total."));
+    if (!bizNoVat) vatLayout.appendChild(el("div", { style: { fontSize: "11.5px", color: "var(--muted)", margin: "-4px 0 10px" } },
+      "Ticked: prices before VAT, then a VAT line. Unticked: prices including VAT, with the VAT inside noted under the total. The amount charged is the same either way."));
     if (docBuilder.showDiscountedRate === undefined) docBuilder.showDiscountedRate = true;
     wrap.appendChild(checkboxField("Show the discounted rate column on the document", "showDiscountedRate", docBuilder));
     wrap.appendChild(el("div", { style: { fontSize: "11.5px", color: "var(--muted)", margin: "-4px 0 10px" } },
       "Unticked, the document shows one Unit rate column with the rate actually charged, so quantity × rate = amount."));
   }
+  // Extra charges. Only the ones with an amount (or just added) show; the rest
+  // wait behind "+ Add charge", so an ordinary document isn't five empty boxes.
+  const CHARGES = [["delivery", "Delivery"], ["freight", "Freight charge"], ["insurance", "Insurance"],
+    ["legal", "Legal / consular"], ["inspection", "Inspection / certificate"]];
+  const shownCharges = new Set(CHARGES.map(([k]) => k).filter(k => Number(docBuilder.totals[k]) > 0));
+  const appendCharges = (rowInp) => {
+    const avail = docBuilder.type === "QT" ? CHARGES.slice(0, 1) : CHARGES;
+    avail.filter(([k]) => shownCharges.has(k)).forEach(([k, l]) => totCt.appendChild(rowInp(l, k)));
+    const hidden = avail.filter(([k]) => !shownCharges.has(k));
+    if (!hidden.length) return;
+    const addBtn = el("button", { type: "button", class: "li-note-reset add-charge", "aria-haspopup": "menu",
+      onclick: (e) => {
+        e.stopPropagation();
+        openRowMenu(addBtn, hidden.map(([k, l]) => ({ label: l, icon: "plusCircle", onclick: () => {
+          shownCharges.add(k);
+          updateTotals();
+          const inp = totCt.querySelector(`input[aria-label="${l}"]`);
+          if (inp) inp.focus();
+        } })));
+      } }, ic("plusCircle", "Add charge"));
+    totCt.appendChild(el("div", { class: "totals-row add-charge-row" }, addBtn));
+  };
   // Totals
   const totCard = el("div", { class: "card totals" });
   const totCt = el("div", { id: "tot-ct" });
@@ -839,13 +1024,7 @@ const openDocBuilder = () => {
     taxRow.appendChild(el("input", { type: "number", inputmode: "decimal", "aria-label": "Tax rate %", value: t.taxRate, style: { width: "100px", textAlign: "right" }, oninput: (e) => { t.taxRate = parseFloat(e.target.value) || 0; recomputeTotals(); refreshTotals(); }}));
     totCt.appendChild(taxRow);
     totCt.appendChild(rowT("Tax", t.tax, "tax"));
-    totCt.appendChild(rowInp("Delivery", "delivery"));
-    if (docBuilder.type !== "QT") {
-      totCt.appendChild(rowInp("Freight", "freight"));
-      totCt.appendChild(rowInp("Insurance", "insurance"));
-      totCt.appendChild(rowInp("Legal/Consular", "legal"));
-      totCt.appendChild(rowInp("Inspection/Cert.", "inspection"));
-    }
+    appendCharges(rowInp);
     totCt.appendChild(rowT("TOTAL", t.total, "total"));
     const gr = el("div", { class: "totals-row grand" });
     gr.appendChild(el("div", {}, "GRAND TOTAL"));
@@ -862,12 +1041,16 @@ const openDocBuilder = () => {
   // product's category; changing it here changes only this document (the
   // lines' snapshot), never the categories. A price that includes VAT is
   // re-split at the new rate, so its unit rate moves too — the note says so.
+  let _vatEditOpen = false;
   const drawVatEditor = () => {
-    const box = el("div", { class: "vat-edit" });
+    const box = el("details", { class: "vat-edit" });
+    if (docBuilder.noVat) return el("div");
     const groups = new Map();
     docBuilder.lineItems.forEach(li => groups.set(li.taxRate, (groups.get(li.taxRate) || []).concat(li)));
-    if (!groups.size) return box;
-    box.appendChild(el("div", { class: "vat-edit-title" }, "VAT rate"));
+    if (!groups.size) return el("div");
+    if (docBuilder.lineItems.some(li => li.taxEdited) || _vatEditOpen) box.open = true;
+    box.addEventListener("toggle", () => { _vatEditOpen = box.open; });
+    box.appendChild(el("summary", { class: "vat-edit-title" }, "Change the VAT rate for this document"));
     [...groups.entries()].sort((a, b) => b[0] - a[0]).forEach(([rate, lines]) => {
       const row = el("div", { class: "totals-row" });
       const incl = lines.filter(li => li.includesVat).length;
@@ -928,13 +1111,7 @@ const openDocBuilder = () => {
         oninput: (e) => { t[k] = Math.max(0, parseFloat(e.target.value) || 0); recomputeTotals(); refreshTotals(); } }));
       return r;
     };
-    totCt.appendChild(rowInp("Delivery", "delivery"));
-    if (docBuilder.type !== "QT") {
-      totCt.appendChild(rowInp("Freight", "freight"));
-      totCt.appendChild(rowInp("Insurance", "insurance"));
-      totCt.appendChild(rowInp("Legal/Consular", "legal"));
-      totCt.appendChild(rowInp("Inspection/Cert.", "inspection"));
-    }
+    appendCharges(rowInp);
     const gr = el("div", { class: "totals-row grand" });
     gr.appendChild(el("div", {}, s.grandLabel));
     totDisplays.grand = el("div", {}, money(t.total));
@@ -1057,7 +1234,7 @@ const openDocBuilder = () => {
   // pre-selected to the Settings default. Both are overridable per document.
   const banks = Array.isArray(activeBiz().banks) ? activeBiz().banks.filter(b => b.bankName || b.accountNumber) : [];
   if (docBuilder.showBanks === undefined) docBuilder.showBanks = hasUsableBank(activeBiz());
-  if (docBuilder.bankId === undefined || docBuilder.bankId === null) docBuilder.bankId = activeBiz().defaultBankId || "";
+  if (docBuilder.bankId !== ALL_BANKS && !banks.some(b => b.id === docBuilder.bankId)) docBuilder.bankId = defaultBankFor(activeBiz());
   const bankWrap = el("div", { class: "card", style: { padding: "12px", background: "var(--surface-2)" } });
   bankWrap.appendChild(checkboxField("Show banking details", "showBanks", docBuilder, () => {
     bankBody.style.display = docBuilder.showBanks ? "" : "none";
@@ -1069,12 +1246,12 @@ const openDocBuilder = () => {
     const bf = el("div", { class: "field" });
     bf.appendChild(el("label", { for: "doc-bank" }, "Account to show"));
     const bs = el("select", { id: "doc-bank", onchange: (e) => docBuilder.bankId = e.target.value || "" });
-    bs.appendChild(el("option", { value: "" }, "All accounts"));
     banks.forEach(b => {
       const o = el("option", { value: b.id }, [b.bankName, b.accountNumber].filter(Boolean).join(" — "));
       if (docBuilder.bankId === b.id) o.selected = true;
       bs.appendChild(o);
     });
+    if (banks.length > 1) bs.appendChild(el("option", { value: ALL_BANKS, selected: docBuilder.bankId === ALL_BANKS }, "All accounts"));
     bf.appendChild(bs);
     bankBody.appendChild(bf);
   }
@@ -1085,7 +1262,10 @@ const openDocBuilder = () => {
   const stField = el("div", { class: "field" });
   stField.appendChild(el("label", { for: "doc-status" }, "Status"));
   const stSel = el("select", { id: "doc-status", onchange: (e) => docBuilder.status = e.target.value });
-  ["Draft", "Sent", "Confirmed", "Cancelled"].forEach(s => {
+  // Tax invoices can be marked Paid; an unpaid one past its due date is overdue.
+  const statuses = docBuilder.type === "INV" ? ["Draft", "Sent", "Paid", "Cancelled"] : ["Draft", "Sent", "Confirmed", "Cancelled"];
+  if (docBuilder.status && !statuses.includes(docBuilder.status)) statuses.push(docBuilder.status); // keep an older status visible
+  statuses.forEach(s => {
     const o = el("option", { value: s }, s);
     if (docBuilder.status === s) o.selected = true;
     stSel.appendChild(o);
@@ -1121,6 +1301,7 @@ const openDocBuilder = () => {
       if (!docBuilder._editing) {
         const biz = activeBiz();
         biz[DOC_TYPES[docBuilder.type].seqKey] = docBuilder._seq + 1;
+        recordSeqFY(biz, docBuilder.type);
       }
     }
     saveDB();
@@ -1128,7 +1309,7 @@ const openDocBuilder = () => {
       { type: saved.type, lines: (saved.lineItems || []).length });
     closeModal();
     openDocPreview(saved);
-    toast(`${DOC_TYPES[saved.type].shortLabel} #${saved.number} saved`);
+    toast(`${docLabel(saved)} saved`);
   };
 
   const shell = el("div", { class: "builder-shell" });
@@ -1163,7 +1344,7 @@ const openDocBuilder = () => {
     // footer buttons adapt to position
     footBtns.innerHTML = "";
     const pos = STEP_ORDER.indexOf(k);
-    if (pos > 0) footBtns.appendChild(el("button", { class: "btn btn-secondary", onclick: () => goStep(STEP_ORDER[pos - 1]) }, "Back"));
+    if (pos > 0) footBtns.appendChild(el("button", { class: "btn btn-secondary", onclick: () => goStep(STEP_ORDER[pos - 1]) }, "Previous"));
     if (pos < STEP_ORDER.length - 1) {
       footBtns.appendChild(el("button", { class: "btn btn-primary", onclick: () => goStep(STEP_ORDER[pos + 1]) }, "Next"));
       footBtns.appendChild(el("button", { class: "btn btn-secondary step-save-alt", onclick: saveDoc, title: "Save now" }, "Save"));
@@ -1191,5 +1372,46 @@ const openDocBuilder = () => {
   docBuilder._onTotals = refreshFooter;
   goStep("party");
 
-  openModal(`${docBuilder._editing ? "Edit" : "New"} ${DOC_TYPES[docBuilder.type].label}`, shell, { page: true, wide: true });
+  // Wide screens: the document itself beside the form, redrawn a moment after
+  // each change, so there's no going back and forth to Preview.
+  const split = el("div", { class: "builder-split" });
+  split.appendChild(shell);
+  const live = el("aside", { class: "builder-live", "aria-label": "Preview of this document" });
+  live.appendChild(el("div", { class: "builder-live-head" }, "Preview"));
+  const liveBox = el("div", { class: "builder-live-box" });
+  const liveScaler = el("div", { class: "builder-live-scaler" });
+  liveBox.appendChild(liveScaler);
+  live.appendChild(liveBox);
+  split.appendChild(live);
+  const wideMQ = window.matchMedia("(min-width: 1200px)");
+  let liveTimer = null;
+  const drawLive = () => {
+    liveTimer = null;
+    if (!document.contains(live)) { window.removeEventListener("resize", queueLive); return; }
+    if (!wideMQ.matches || !docBuilder) return;
+    let pv;
+    try {
+      pv = renderPreview(docBuilder, activeBiz(), db.customers.find(c => c.id === docBuilder.customerId));
+    } catch (e) {
+      liveScaler.replaceChildren(el("div", { class: "builder-live-empty" }, "The preview appears once the document has a customer and items."));
+      liveScaler.style.transform = ""; liveScaler.style.height = "";
+      return;
+    }
+    liveScaler.replaceChildren(pv);
+    const scale = Math.min(1, (liveBox.clientWidth - 4) / 794);
+    liveScaler.style.transform = `scale(${scale})`;
+    liveScaler.style.height = (pv.offsetHeight * scale) + "px";
+  };
+  function queueLive() { if (liveTimer) clearTimeout(liveTimer); liveTimer = setTimeout(drawLive, 250); }
+  ["input", "change", "click"].forEach(t => shell.addEventListener(t, queueLive));
+  window.addEventListener("resize", queueLive);
+  const totalsHook = docBuilder._onTotals;
+  docBuilder._onTotals = () => { if (totalsHook) totalsHook(); queueLive(); };
+
+  // What the document looked like when the builder opened, so Back can tell
+  // whether anything was really changed — by typing or by tapping.
+  const startPrint = docFingerprint(docBuilder);
+  openModal(`${docBuilder._editing ? "Edit" : "New"} ${DOC_TYPES[docBuilder.type].label}`, split,
+    { page: true, wide: true, cls: "builder-page", isDirty: () => !!docBuilder && docFingerprint(docBuilder) !== startPrint });
+  queueLive();
 };

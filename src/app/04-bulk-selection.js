@@ -245,6 +245,9 @@ const bankQRText = (b, d, biz) => {
 const qrAmountFor = (d, biz) => {
   if (!d || !biz || biz.qrMode !== "dynamic" || !DYNAMIC_QR_TYPES.includes(d.type)) return 0;
   if ((d.currency || biz.currency || "NPR") !== "NPR") return 0;
-  const t = Number(d.totals && d.totals.total) || 0;
+  let t = Number(d.totals && d.totals.total) || 0;
+  // A saved tax invoice asks for what is still owed, after payments and
+  // credit notes — never the full total once part of it has been paid.
+  if (d.id && d.type === "INV" && typeof balanceDue === "function") t = balanceDue(d);
   return t > 0 ? Math.round(t * 100) / 100 : 0;
 };

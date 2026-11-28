@@ -126,6 +126,59 @@ const downloadPNG = async (previewEl, d, btn) => {
 // Multi-page PDF: screenshots each .pv-page independently so rows aren't cut
 // mid-line at the page boundary. Falls back to the old single-image approach
 // if the preview is a legacy single .preview element.
+// The document as a PDF in memory: one A4 page per preview page.
+const makeDocPdf = async (previewEl) => {
+  const { jsPDF } = window.jspdf;
+  const pdf = new jsPDF({ unit: "mm", format: "a4", orientation: "portrait" });
+  const pageW = pdf.internal.pageSize.getWidth(), pageH = pdf.internal.pageSize.getHeight();
+  const pages = previewEl.classList.contains("pv-book") ? Array.from(previewEl.querySelectorAll(".pv-page")) : [previewEl];
+  await withScalerReset(previewEl, async () => {
+    for (let i = 0; i < pages.length; i++) {
+      const canvas = await snapshot(pages[i], { scale: 2, backgroundColor: "#fff", useCORS: true });
+      if (i > 0) pdf.addPage();
+      pdf.addImage(canvas.toDataURL("image/jpeg", 0.95), "JPEG", 0, 0, pageW, pageH);
+    }
+  });
+  return { pdf, blob: pdf.output("blob"), pages: pages.length };
+};
+
+// Email: the PDF goes with the message where the device can share files
+// (phones, and Chrome/Edge on Windows — pick Mail or Gmail). Elsewhere the PDF
+// is saved and the email app opens with the message ready; the PDF is then
+// attached by hand, since an email link can't carry a file.
+const emailDocument = async (previewEl, d, cust, biz, btn) => {
+  const original = btn ? btn.innerHTML : null;
+  if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spin"></span> Preparing…'; }
+  try {
+    if (!(await ensurePdfLibs())) return;
+    const { pdf, blob } = await makeDocPdf(previewEl);
+    const name = docBaseName(d, "pdf");
+    const subject = `${DOC_TYPES[d.type].label} ${d.number} from ${biz.name}`;
+    const body = cust ? shareMessage(d, cust, biz) : subject;
+    const file = new File([blob], name, { type: "application/pdf" });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      await navigator.share({ files: [file], title: subject, text: body });
+      if (d.status === "Draft") { d.status = "Sent"; saveDB(); }
+      toast("Shared");
+      return;
+    }
+    const saved = await writeToFolder(blob, name);
+    if (!saved) pdf.save(docFileName(d, "pdf"));
+    await new Promise(res => setTimeout(res, 400));
+    const to = cust && cust.email ? encodeURIComponent(cust.email) : "";
+    window.location.href = `mailto:${to}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body + "\n\n(PDF attached)")}`;
+    if (d.status === "Draft") { d.status = "Sent"; saveDB(); }
+    toast(`PDF saved as ${name} — attach it to the email that just opened`, "ok", 8000);
+    if (cust && !cust.email) toast("This customer has no email address saved — type it in the email", "ok", 6000);
+  } catch (e) {
+    if (e && e.name === "AbortError") return; // the share sheet was closed
+    console.error(e);
+    toast("Couldn't prepare the email — " + (e.message || "please try again"), "err", 5000);
+  } finally {
+    if (btn) { btn.disabled = false; btn.innerHTML = original; }
+  }
+};
+
 const downloadPDF = async (previewEl, d, btn) => {
   const original = btn ? btn.innerHTML : null;
   if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spin"></span> Generating…'; }

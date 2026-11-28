@@ -24,7 +24,7 @@ const normalizeDB = (raw) => {
   const base = defaultDB();
 
   // Top-level lists must exist and be arrays before anything iterates them.
-  ["businesses", "customers", "products", "documents"].forEach(k => {
+  ["businesses", "customers", "products", "documents", "purchases"].forEach(k => {
     if (!Array.isArray(db[k])) db[k] = [];
   });
   db.businesses = db.businesses.filter(b => b && typeof b === "object");
@@ -121,7 +121,7 @@ const normalizeDB = (raw) => {
     // An unknown type (hand-edited or damaged backup) crashed every list that
     // looks up DOC_TYPES[d.type]; keep the document but treat it as a PI.
     // (A literal list: DOC_TYPES is declared later and this runs at load.)
-    if (!["PI", "PO", "QT", "INV", "DN"].includes(d.type)) d.type = "PI";
+    if (!["PI", "PO", "QT", "INV", "DN", "CN"].includes(d.type)) d.type = "PI";
     if (!d.shipping) d.shipping = { deliveryLocation: "", freightType: "", shipDate: "", grossWeight: "", cubicWeight: "", totalPackages: "" };
     if (!d.currency) d.currency = (db.businesses.find(b => b.id === d.businessId) || {}).currency || "NPR";
     if (!d.additional) d.additional = { origin: "", embarkation: "", discharge: "", reason: "" };

@@ -59,8 +59,11 @@ const reportRange = (key) => {
 
 const inRange = (d, from, to) => !!from && !!d.date && d.date >= from && d.date <= to;
 const liveDocs = () => bizDocs().filter(d => d.status !== "Cancelled");
-const docTotal = (d) => Number(d.totals?.total) || 0;
-const docVat = (d) => Number(d.totals?.tax) || 0;
+// A credit note takes its amount off sales.
+const docSign = (d) => d.type === "CN" ? -1 : 1;
+const isSale = (d) => d.type === "INV" || d.type === "CN";
+const docTotal = (d) => docSign(d) * (Number(d.totals?.total) || 0);
+const docVat = (d) => docSign(d) * (Number(d.totals?.tax) || 0);
 const sumBy = (list, f) => list.reduce((s, x) => s + f(x), 0);
 const custName = (id) => { const c = db.customers.find(x => x.id === id); return c ? c.companyName : "Unknown customer"; };
 
@@ -71,8 +74,8 @@ const wasConverted = (d, all) => all.some(x => x.fromDoc && x.fromDoc.id === d.i
 const computeReport = (periodKey) => {
   const r = reportRange(periodKey);
   const all = liveDocs();
-  const inv = all.filter(d => d.type === "INV" && inRange(d, r.from, r.to));
-  const invPrev = all.filter(d => d.type === "INV" && inRange(d, r.prevFrom, r.prevTo));
+  const inv = all.filter(d => isSale(d) && inRange(d, r.from, r.to));
+  const invPrev = all.filter(d => isSale(d) && inRange(d, r.prevFrom, r.prevTo));
   const offers = all.filter(d => (d.type === "QT" || d.type === "PI") && inRange(d, r.from, r.to));
   const won = offers.filter(d => wasConverted(d, all));
   const pos = all.filter(d => d.type === "PO" && inRange(d, r.from, r.to));
@@ -83,7 +86,7 @@ const computeReport = (periodKey) => {
   inv.forEach(d => {
     const tg = d.totals?.taxGroups;
     const add = (rate, taxable, tax) => { const x = vatGroups.get(rate) || { taxable: 0, tax: 0 }; x.taxable += taxable; x.tax += tax; vatGroups.set(rate, x); };
-    if (Array.isArray(tg) && tg.length) tg.forEach(g => add(g.rate, g.taxable, g.tax));
+    if (Array.isArray(tg) && tg.length) tg.forEach(g => add(g.rate, docSign(d) * g.taxable, docSign(d) * g.tax));
     else add(Number(d.totals?.taxRate) || 0, Number(d.totals?.subtotal) || 0, docVat(d));
   });
 
@@ -117,7 +120,7 @@ const computeReport = (periodKey) => {
 
   // Every document in the period, by type, cancelled ones counted apart.
   const periodAll = bizDocs().filter(d => inRange(d, r.from, r.to));
-  const byType = ["INV", "PI", "QT", "PO", "DN"].map(t => {
+  const byType = ["INV", "CN", "PI", "QT", "PO", "DN"].map(t => {
     const list = periodAll.filter(d => d.type === t);
     const live = list.filter(d => d.status !== "Cancelled");
     return { type: t, count: live.length, value: t === "DN" ? null : sumBy(live, docTotal),
@@ -169,7 +172,7 @@ const renderMonthBars = (n, cur) => {
   for (let i = n - 1; i >= 0; i--) {
     const d = new Date(t.getFullYear(), t.getMonth() - i, 1);
     const key = localISODate(d).slice(0, 7);
-    const list = all.filter(x => x.type === "INV" && (x.date || "").slice(0, 7) === key);
+    const list = all.filter(x => isSale(x) && (x.date || "").slice(0, 7) === key);
     months.push({ label: d.toLocaleDateString(undefined, { month: "short" }), year: d.getFullYear(), value: sumBy(list, docTotal), count: list.length });
   }
   const max = Math.max(...months.map(m => m.value));
@@ -359,7 +362,7 @@ const renderReportsPage = () => {
     ["document", "customer", "date", "expires", "total"]) : null);
   if (!rep.open.length) os.appendChild(el("p", { class: "dash-empty" }, "No open quotations or proformas. Ones that are not yet converted or expired show here, from any date."));
   else os.appendChild(repTable(rep.open, [
-    ["Document", d => `${DOC_TYPES[d.type].shortLabel} #${d.number}`, { cls: "strong" }],
+    ["Document", d => `${docLabel(d)}`, { cls: "strong" }],
     ["Customer", d => custName(d.customerId)],
     ["Expires", d => { const x = docExpiryState(d); return x ? x.label : (d.expiryDate || "—"); }],
     ["Total", d => `${cur} ${fmt(docTotal(d))}`, { num: true }],
@@ -380,6 +383,8 @@ const renderReportsPage = () => {
     ds.appendChild(el("p", { class: "dash-note" }, `Purchase orders placed: ${cur} ${fmt(rep.purchases)}. Each type is totalled on its own — a quotation and the invoice it became are the same sale.`));
   }
   wrap.appendChild(ds);
+  wrap.appendChild(renderReceivablesSection(cur));
+  wrap.appendChild(renderRegistersSection(cur));
   return wrap;
 };
 

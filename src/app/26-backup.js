@@ -12,15 +12,25 @@ const recordBackup = (kind) => {
   } catch (e) { /* storage full or blocked: the reminder simply shows again */ }
 };
 const lastBackupAt = () => { const m = readBackupMeta(); return Math.max(m.drive || 0, m.file || 0) || null; };
-// Due after 7 days, or 10 documents made since, or never — once there is
-// something worth keeping.
+// How often to remind (Settings → Data & backup), kept on this device.
+// 0 turns the reminder off.
+const BACKUP_DAYS_KEY = "pipomaker_backup_days";
+const backupReminderDays = () => {
+  const v = localStorage.getItem(BACKUP_DAYS_KEY);
+  return v === null ? 7 : Math.max(0, Number(v) || 0);
+};
+const setBackupReminderDays = (n) => { try { localStorage.setItem(BACKUP_DAYS_KEY, String(n)); } catch (e) { /* blocked storage: keep the default */ } };
+// Due after the chosen number of days, or 10 documents made since, or never —
+// once there is something worth keeping.
 const backupDue = () => {
+  const every = backupReminderDays();
+  if (!every) return null;
   if (!db.documents.length && !db.customers.length && !db.products.length) return null;
   const m = readBackupMeta(), last = lastBackupAt();
   if (!last) return { reason: "never" };
   const days = Math.floor((Date.now() - last) / 86400000);
   const newDocs = db.documents.length - (m.docsAtLast || 0);
-  if (days >= 7) return { reason: "days", days };
+  if (days >= every) return { reason: "days", days };
   if (newDocs >= 10) return { reason: "docs", newDocs };
   return null;
 };

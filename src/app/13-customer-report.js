@@ -12,7 +12,7 @@ const customerStats = (c) => {
   const sales = basisType ? live.filter(d => d.type === basisType) : [];
   const total = sales.reduce((s, d) => s + (d.totals?.total || 0), 0);
   const discount = sales.reduce((s, d) => s + (d.totals?.discountGiven || 0), 0);
-  const byType = ["INV", "PI", "QT", "PO", "DN"].map(t => {
+  const byType = ["INV", "CN", "PI", "QT", "PO", "DN"].map(t => {
     const list = live.filter(d => d.type === t);
     return { type: t, n: list.length, value: list.reduce((s, d) => s + (d.totals?.total || 0), 0) };
   }).filter(r => r.n);
@@ -171,6 +171,7 @@ const openCustomerReport = (c) => {
     hist.appendChild(ht);
   }
   rpt.appendChild(hist);
+  rpt.appendChild(appCredit("rpt-credit"));
 
   wrap.appendChild(rpt);
 
@@ -225,6 +226,10 @@ const downloadReportPDF = async (elm, filename, btn) => {
 
 const openCustomerPreview = (c) => {
   const wrap = el("div");
+  const acct = el("div");
+  const drawAcct = () => { acct.replaceChildren(renderCustomerAccount(c, drawAcct)); };
+  drawAcct();
+  wrap.appendChild(acct);
   const row = (l, v) => { if (!v && v !== 0) return; const r = el("div", { style: { display: "flex", gap: "10px", padding: "5px 0", borderBottom: "1px solid var(--border)" } }); r.appendChild(el("div", { style: { fontWeight: 600, minWidth: "140px", color: "var(--muted)" } }, l)); r.appendChild(el("div", {}, String(v))); wrap.appendChild(r); };
   row("Client No.", "C" + String(c.id).padStart(4, "0"));
   row("Company", c.companyName);
@@ -260,7 +265,7 @@ const renderCustomerItem = (c) => {
   nameRow.appendChild(el("span", { style: { fontSize: "10px", fontWeight: 700, color: "var(--primary)", background: "var(--primary-tint)", padding: "1px 7px", borderRadius: "999px" } }, clientNo));
   nameRow.appendChild(el("span", {}, c.companyName));
   info.appendChild(nameRow);
-  info.appendChild(el("div", { class: "sub" }, `${c.contactName} • ${c.phone}`));
+  info.appendChild(el("div", { class: "sub li-sub" }, `${c.contactName} • ${c.phone}`));
   const rules = Array.isArray(c.discountRules) ? c.discountRules.filter(r => Number(r.pct) > 0) : [];
   if (rules.length) {
     const dRow = el("div", { style: { display: "flex", flexWrap: "wrap", gap: "4px", marginTop: "4px" } });
@@ -271,15 +276,16 @@ const renderCustomerItem = (c) => {
     info.appendChild(dRow);
   }
   item.appendChild(info);
-  const actions = el("div", { class: "actions" });
-  const iconBtn = (label, glyph, onclick, danger) =>
-    el("button", { class: "btn-icon" + (danger ? " danger" : ""), type: "button",
-      title: label, "aria-label": `${label} ${c.companyName}`, onclick }, glyph);
-  actions.appendChild(iconBtn("Preview", ic("eye"), () => openCustomerPreview(c)));
-  actions.appendChild(iconBtn("Report", ic("chart"), () => openCustomerReport(c)));
-  actions.appendChild(iconBtn("Share", ic("share"), () => shareText(customerToLine(c), c.companyName)));
-  actions.appendChild(iconBtn("Edit", ic("edit"), () => openCustomerModal(c)));
-  actions.appendChild(iconBtn("Delete", ic("trash"), () => {
+  item.appendChild(liCol(c.contactName, "c-contact"));
+  item.appendChild(liCol(c.phone, "c-phone"));
+  item.appendChild(liCol(c.vatNo, "c-vat"));
+  const owes = customerOwes(c);
+  const balTxt = owes > 0 ? fmt(owes) : owes < 0 ? "Adv. " + fmt(-owes) : "—";
+  const late = owes > 0 && openInvoicesOf(c).some(d => invoiceOverdueDays(d) > 0);
+  item.appendChild(el("div", { class: "li-col c-bal num" + (late ? " late" : owes > 0 ? " due" : "") }, balTxt));
+  if (owes !== 0) info.appendChild(el("div", { class: "cust-bal-mobile" + (late ? " late" : "") },
+    owes > 0 ? `Owes ${activeBiz().currency || "NPR"} ${fmt(owes)}${late ? " · overdue" : ""}` : `Advance ${activeBiz().currency || "NPR"} ${fmt(-owes)}`));
+  const deleteCustomer = () => {
     // Deleting one customer used to leave their documents behind with a blank
     // party name. Match what selecting several of them already does: say what
     // else goes, and keep it undoable.
@@ -295,8 +301,16 @@ const renderCustomerItem = (c) => {
         ? `Deleting "${c.companyName}" also deletes their ${docSnap.length} document${docSnap.length === 1 ? "" : "s"}. You will have a few seconds to undo.`
         : `Delete "${c.companyName}"? You will have a few seconds to undo.`,
       doIt, { title: "Delete customer?", confirmLabel: "Delete" });
-  }, true));
-  item.appendChild(actions);
+  };
+  item.appendChild(rowActions(c.companyName,
+    { label: "Edit", icon: "edit", onclick: () => openCustomerModal(c) },
+    [
+      { label: "Receive payment", icon: "plusCircle", onclick: () => openReceivePayment(c) },
+      { label: "Statement", icon: "file", onclick: () => openCustomerStatement(c) },
+      { label: "Report", icon: "chart", onclick: () => openCustomerReport(c) },
+      { label: "Share", icon: "share", onclick: () => shareText(customerToLine(c), c.companyName) },
+      { label: "Delete", icon: "trash", danger: true, onclick: deleteCustomer },
+    ]));
   return item;
 };
 

@@ -206,7 +206,8 @@ const buildApp = ({ inlineLibs = false } = {}) => {
       fs.readFileSync(path.join(ROOT, "icon.svg"), "utf8").replace(/<title>[\s\S]*?<\/title>/, "").replace(/\s*\n\s*/g, " ").replace(/<!--[\s\S]*?-->/g, "").trim()),
     "styles.css": () => read("styles.css").trimEnd(),
     "vendor/qrcode.js": () => stripSourceMaps(read(path.join("vendor", "qrcode.js"))),
-    "app/*": () => appCode(),
+    // The app's own address, for the "Made with PI & PO Maker" line on documents.
+    "app/*": () => `const APP_HOME = ${JSON.stringify(origin + base)};\n` + appCode(),
     "pwa.js": () => read("pwa.js").trimEnd(),
     "analytics": () => analyticsTag(),
   };
