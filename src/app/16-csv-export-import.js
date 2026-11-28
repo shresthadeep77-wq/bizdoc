@@ -1,6 +1,9 @@
 // ==================== CSV EXPORT / IMPORT ====================
 const csvEscape = (v) => {
-  const s = v === null || v === undefined ? "" : String(v);
+  let s = v === null || v === undefined ? "" : String(v);
+  // Neutralise spreadsheet formulas (CSV injection): a cell starting with
+  // = + - @ is executed by Excel/Sheets. Plain numbers are left alone.
+  if (/^[=+\-@\t\r]/.test(s) && isNaN(Number(s))) s = "'" + s;
   return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
 };
 const toCSV = (rows, cols) =>
@@ -32,14 +35,16 @@ const downloadTextFile = (text, filename, mime = "text/csv;charset=utf-8") => {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 };
 
-const PRODUCT_COLS = ["partNumber", "description", "unit", "rate", "weight", "hsn", "taxable",
+// No VAT column: VAT is set on the category, not the product. An old file's
+// "taxable" column is listed as ignored on import.
+const PRODUCT_COLS = ["partNumber", "description", "unit", "rate", "weight", "hsn",
   "category", "subCategory1", "subCategory2", "subCategory3", "packQty", "packUnit", "notes"];
 const CUSTOMER_COLS = ["clientNo", "companyName", "contactName", "phone", "vatNo", "email",
   "addr1", "addr2", "country", "regNo", "shipAddr1", "shipAddr2", "eximCode", "discountRules"];
 
 const exportProductsCSV = () => {
   track("csv.exported", { kind: "products" });
-  const rows = bizProducts().map(p => ({ ...p, taxable: p.taxable ? "yes" : "no" }));
+  const rows = bizProducts().map(p => ({ ...p }));
   if (!rows.length) { toast("No products to export", "err"); return; }
   const code = (activeBiz()?.shortCode || autoShortCode(activeBiz()?.name)).replace(/\s+/g, "");
   downloadTextFile(toCSV(rows, PRODUCT_COLS), `products_${code}_${today()}.csv`);
@@ -149,7 +154,10 @@ const showImportPreview = (kind, header, body) => {
   const bar = el("div", { class: "action-bar" });
   bar.appendChild(el("button", { class: "btn btn-secondary", onclick: closeModal }, "Cancel"));
   bar.appendChild(el("button", { class: "btn btn-primary", onclick: async (e) => {
-    const g = (r, k) => idx[k] >= 0 ? String(r[idx[k]] ?? "").trim() : "";
+    const g = (r, k) => idx[k] >= 0 ? String(r[idx[k]] ?? "").trim().replace(/^'(?=[=+\-@])/, "") : "";
+    // Updating an existing record only touches columns the file actually has —
+    // a CSV with just description+rate must not blank every other field.
+    const present = (rec) => Object.fromEntries(Object.entries(rec).filter(([k]) => idx[k] === undefined || idx[k] >= 0 || k === "businessId"));
     let added = 0, updated = 0, skipped = 0;
     await runBulk(e.currentTarget, "Importing", body, (r) => {
       if (isProd) {
@@ -159,13 +167,13 @@ const showImportPreview = (kind, header, body) => {
         const rec = {
           partNumber: g(r, "partNumber"), description: desc, unit: g(r, "unit") || "pcs",
           rate: parseFloat(g(r, "rate")) || 0, weight: parseFloat(g(r, "weight")) || 0,
-          hsn: g(r, "hsn"), taxable: !/^(no|false|0)$/i.test(g(r, "taxable") || "yes"),
+          hsn: g(r, "hsn"),
           category: g(r, "category"), subCategory1: g(r, "subCategory1"),
           subCategory2: g(r, "subCategory2"), subCategory3: g(r, "subCategory3"),
           packQty: parseFloat(g(r, "packQty")) || 0, packUnit: g(r, "packUnit") || "box",
           notes: g(r, "notes"), businessId: db.activeBusinessId
         };
-        if (existing) { Object.assign(existing, rec); updated++; }
+        if (existing) { Object.assign(existing, present(rec)); updated++; }
         else { rec.id = uid("prod"); db.products.push(rec); added++; }
       } else {
         const co = g(r, "companyName");
@@ -185,7 +193,7 @@ const showImportPreview = (kind, header, body) => {
           shipAddr1: g(r, "shipAddr1"), shipAddr2: g(r, "shipAddr2"), eximCode: g(r, "eximCode"),
           sameAsBill: !g(r, "shipAddr1"), discountRules, businessId: db.activeBusinessId
         };
-        if (existing) { Object.assign(existing, rec); updated++; }
+        if (existing) { Object.assign(existing, present(rec)); updated++; }
         else { rec.id = uid("cust"); db.customers.push(rec); added++; }
       }
     });
@@ -202,7 +210,7 @@ const downloadTemplate = (kind) => {
   if (kind === "products") {
     downloadTextFile(toCSV([{
       partNumber: "ELB110", description: "PVC 110mm Elbow", unit: "pcs", rate: 250, weight: 0.4,
-      hsn: "3917", taxable: "yes", category: "PVC", subCategory1: "Fittings", subCategory2: "", subCategory3: "",
+      hsn: "3917", category: "PVC", subCategory1: "Fittings", subCategory2: "", subCategory3: "",
       packQty: 32, packUnit: "box", notes: ""
     }], PRODUCT_COLS), "products_template.csv");
   } else {

@@ -118,6 +118,11 @@ const renderPreview = (d, biz, cust) => {
   const displayRows = buildDisplayRows();
 
   const hidePrices = !!cfg.hidePrices;
+  // Category-VAT documents print unit rate, discounted rate and line total —
+  // all excluding VAT, with VAT only in the summary. Older documents keep the
+  // columns they were issued with.
+  const v2 = isCalcV2(d);
+  if (v2) computeDocTotals(d);
   const buildItemsTable = () => {
     const items = el("div", { class: "pv-items" });
     const table = el("table");
@@ -125,8 +130,10 @@ const renderPreview = (d, biz, cust) => {
     const trH = el("tr");
     const cols = hidePrices
       ? ["S.N.", "DESCRIPTION", "QTY", "UNIT"]
-      : ["S.N.", "DESCRIPTION", "QTY", "UNIT", "UNIT PRICE", "TAX", "TOTAL AMOUNT"];
-    cols.forEach(h => trH.appendChild(el("th", {}, h)));
+      : v2
+        ? ["S.N.", "DESCRIPTION", "QTY", "UNIT", "UNIT RATE", "DISCOUNTED RATE", "TOTAL AMOUNT"]
+        : ["S.N.", "DESCRIPTION", "QTY", "UNIT", "UNIT PRICE", "TAX", "TOTAL AMOUNT"];
+    cols.forEach((h, i) => trH.appendChild(el("th", { class: i >= 2 && h !== "UNIT" ? "num" : "" }, h)));
     thead.appendChild(trH);
     table.appendChild(thead);
     table.appendChild(el("tbody"));
@@ -146,7 +153,12 @@ const renderPreview = (d, biz, cust) => {
     r.appendChild(descCell);
     r.appendChild(el("td", { class: "num" }, String(li.qty)));
     r.appendChild(el("td", {}, li.unit));
-    if (!hidePrices) {
+    if (!hidePrices && v2) {
+      // Shown to the paisa; the line total uses the unrounded rates.
+      r.appendChild(el("td", { class: "num" }, money(li.unitRate)));
+      r.appendChild(el("td", { class: "num" }, money(li.discountedRate)));
+      r.appendChild(el("td", { class: "num" }, money(li.lineTotal)));
+    } else if (!hidePrices) {
       r.appendChild(el("td", { class: "num" }, fmt(li.rate)));
       const sep = !!d.separateVat;
       const tr = (d.totals && d.totals.taxRate || 0) / 100;
@@ -166,6 +178,31 @@ const renderPreview = (d, biz, cust) => {
   const buildTotalsBlock = () => {
     const t = d.totals;
     const wrap = el("div", { class: "pv-totals-wide" });
+    if (v2) {
+      const s = docSummaryRows(d);
+      const note = el("div", { class: "side-note" });
+      note.appendChild(el("div", { style: { fontWeight: 700, color: "#1F4E79", marginBottom: "3px" } }, "Amount payable"));
+      note.appendChild(el("div", {}, `Total items: ${d.lineItems.length}`));
+      note.appendChild(el("div", {}, "Unit rates exclude VAT."));
+      if (s.note) note.appendChild(el("div", {}, s.note));
+      wrap.appendChild(note);
+      const tbl = el("table");
+      const trAdd = (l, v, cls) => { const r = el("tr", cls ? { class: cls } : {}); r.appendChild(el("td", {}, l)); r.appendChild(el("td", {}, v)); tbl.appendChild(r); };
+      s.rows.forEach(r => trAdd(r.label, fmt(r.value), r.sub ? "sub" : ""));
+      if (Number(t.delivery) > 0) trAdd("Delivery", fmt(t.delivery));
+      if (!isQuote) {
+        trAdd("Freight", t.freight > 0 ? fmt(t.freight) : "-");
+        trAdd("Insurance", t.insurance > 0 ? fmt(t.insurance) : "-");
+        trAdd("Legal/Consular", t.legal > 0 ? fmt(t.legal) : "-");
+        trAdd("Inspection/Cert.", t.inspection > 0 ? fmt(t.inspection) : "-");
+      }
+      const grand = el("tr", { class: "grand" });
+      grand.appendChild(el("td", {}, s.grandLabel));
+      grand.appendChild(el("td", {}, `${d.currency} ${fmt(t.total)}`));
+      tbl.appendChild(grand);
+      wrap.appendChild(tbl);
+      return wrap;
+    }
     const note = el("div", { class: "side-note" });
     note.appendChild(el("div", { style: { fontWeight: 700, color: "#1F4E79", marginBottom: "3px" } }, "Amount payable"));
     note.appendChild(el("div", {}, `Total items: ${d.lineItems.length}`));
@@ -361,48 +398,64 @@ const renderPreview = (d, biz, cust) => {
   const emptyItemsH = measureHeight([buildItemsTable()]);
   const finishH = measureHeight(finishSectionsBuilder());
 
-  // Row height: measure a real row using the first line item (or synthesize)
-  let rowH = 22;
-  {
-    const sampleTable = buildItemsTable();
-    const tbody = sampleTable.querySelector("tbody");
-    const sampleData = d.lineItems[0] || { partNumber: "1", unit: "pcs", description: "Sample line item description text goes here", qty: 1, rate: 100, taxable: true };
-    tbody.appendChild(buildItemRow(sampleData, 0));
-    const withOneH = measureHeight([sampleTable]);
-    rowH = Math.max(20, withOneH - emptyItemsH);
-  }
+  // Measure every row's real height, not just the first one. A description that
+  // wraps onto three lines is three times as tall, and pricing every row like
+  // the first pushed whole rows past the bottom of the A4 page, where they were
+  // clipped out of the PDF and the printout.
+  const rowHeights = (() => {
+    const table = buildItemsTable();
+    const tbody = table.querySelector("tbody");
+    const rows = displayRows.map((entry, i) => tbody.appendChild(buildDisplayRow(entry, i + 1)));
+    const holder = el("div", { class: "pv-page", style: { position: "absolute", left: "-99999px", top: "0", visibility: "hidden", height: "auto" } });
+    holder.appendChild(table);
+    document.body.appendChild(holder);
+    const hs = rows.map(r => Math.max(20, r.getBoundingClientRect().height));
+    holder.remove();
+    return hs;
+  })();
 
   const SAFETY = 40; // buffer against sub-pixel & border/margin drift + page footer breathing room
-  const p1MaxRows = Math.max(1, Math.floor((CONTENT_H - letterheadH - emptyItemsH - SAFETY) / rowH));
-  const contMaxRows = Math.max(1, Math.floor((CONTENT_H - contHdrH - emptyItemsH - SAFETY) / rowH));
-  const p1WithFinishMaxRows = Math.max(0, Math.floor((CONTENT_H - letterheadH - emptyItemsH - finishH - SAFETY) / rowH));
-  const contWithFinishMaxRows = Math.max(0, Math.floor((CONTENT_H - contHdrH - emptyItemsH - finishH - SAFETY) / rowH));
+  const CONT_NOTE_H = 20; // "…continued on page N" under a page's table
+  const p1Cap = CONTENT_H - letterheadH - emptyItemsH - SAFETY;
+  const contCap = CONTENT_H - contHdrH - emptyItemsH - SAFETY;
 
   // -------- Distribute items across pages --------
+  // Fill each page with as many rows as truly fit. The finish block (totals,
+  // terms, banks, signature) goes on the last page with rows if there is room,
+  // otherwise on a page of its own.
   const nItems = displayRows.length;
   const distribution = []; // items per page
   const layouts = [];      // "p1_full" | "p1_with_finish" | "cont" | "cont_with_finish" | "finish_only"
-
-  if (nItems <= p1WithFinishMaxRows) {
-    // Whole doc fits on one page
-    distribution.push(nItems);
-    layouts.push("p1_with_finish");
-  } else {
-    distribution.push(p1MaxRows);
-    layouts.push("p1_full");
-    let remaining = nItems - p1MaxRows;
-    while (remaining > contWithFinishMaxRows) {
-      distribution.push(contMaxRows);
-      layouts.push("cont");
-      remaining -= contMaxRows;
+  let i = 0;
+  for (;;) {
+    const first = distribution.length === 0;
+    const cap = first ? p1Cap : contCap;
+    let used = 0, n = 0;
+    while (i + n < nItems && (n === 0 || used + rowHeights[i + n] <= cap - CONT_NOTE_H)) { used += rowHeights[i + n]; n++; }
+    if (n === 0 && i >= nItems) {
+      // Nothing left but the finish block.
+      distribution.push(0); layouts.push(first ? "p1_with_finish" : "finish_only");
+      break;
     }
-    if (remaining > 0) {
-      distribution.push(remaining);
-      layouts.push("cont_with_finish");
-    } else {
-      distribution.push(0);
-      layouts.push("finish_only");
+    const allPlaced = i + n >= nItems;
+    if (allPlaced && used + finishH <= cap) {
+      distribution.push(n); layouts.push(first ? "p1_with_finish" : "cont_with_finish");
+      break;
     }
+    if (allPlaced) {
+      // The rows fit but the finish block doesn't. Rather than a page holding
+      // nothing but totals and a signature, carry the last few rows over with it.
+      let k = 0, tail = 0;
+      while (k < n - 1 && tail + rowHeights[i + n - 1 - k] + finishH <= contCap) { tail += rowHeights[i + n - 1 - k]; k++; }
+      // Split the rows evenly rather than stranding one row on its own page.
+      k = Math.min(k, Math.floor(n / 2));
+      distribution.push(n - k); layouts.push(first ? "p1_full" : "cont");
+      if (k > 0) { distribution.push(k); layouts.push("cont_with_finish"); }
+      else { distribution.push(0); layouts.push("finish_only"); }
+      break;
+    }
+    distribution.push(n); layouts.push(first ? "p1_full" : "cont");
+    i += n;
   }
 
   // -------- Build the book --------

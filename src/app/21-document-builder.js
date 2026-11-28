@@ -27,6 +27,10 @@ const startNewDoc = (type) => {
     showTerms: true,
     status: "Draft",
     currency: biz.currency,
+    // New documents use category-based VAT (05b-vat-and-totals.js). Documents
+    // saved before it keep the calculation they were issued with.
+    calcVersion: CALC_VERSION,
+    separateVat: true,
     lineItems: [],
     totals: { subtotal: 0, taxable: 0, taxRate: biz.taxRate || 0, tax: 0, delivery: 0, freight: 0, insurance: 0, legal: 0, inspection: 0, other1: 0, other1Label: "", other2: 0, other2Label: "", total: 0 },
     terms: defaultTermsFor(biz),
@@ -38,10 +42,55 @@ const startNewDoc = (type) => {
   openDocBuilder();
 };
 
-const editDoc = (d) => {
+const editDoc = (d, opts = {}) => {
   docBuilder = JSON.parse(JSON.stringify(d));
   docBuilder._editing = true;
   openDocBuilder();
+  if (opts.offerSwitch) offerCategoryVatSwitch();
+};
+
+// An old document (saved before category VAT) can be moved onto it — but only
+// when the user asks, after seeing what its totals become. This works on the
+// copy open in the builder: nothing is saved until Save is pressed, so closing
+// without saving leaves the document exactly as it was.
+const offerCategoryVatSwitch = () => {
+  if (!docBuilder || isCalcV2(docBuilder)) return;
+  const biz = activeBiz();
+  const before = JSON.parse(JSON.stringify(docBuilder.totals || {}));
+  const trial = toCategoryVat(JSON.parse(JSON.stringify(docBuilder)), biz);
+  const cur = docBuilder.currency || biz.currency || "";
+  const same = round2(before.total || 0) === trial.totals.total;
+  const wrap = el("div");
+  wrap.appendChild(el("p", { style: { fontSize: "13.5px", lineHeight: "1.5", marginBottom: "12px" } },
+    "This document was saved before VAT moved to product categories, so it still uses the old calculation and prints a TAX column. " +
+    "Switching gives it the new layout — Unit rate, Discounted rate and Total amount — with VAT worked out from each product's category as set today."));
+  const cmp = el("div", { class: "vat-compare" });
+  const col = (title, rows) => {
+    const c = el("div", { class: "vat-compare-col" });
+    c.appendChild(el("div", { class: "vat-compare-title" }, title));
+    rows.forEach(([k, v, strong]) => {
+      const r = el("div", { class: "vat-compare-row" + (strong ? " strong" : "") });
+      r.appendChild(el("span", {}, k)); r.appendChild(el("span", {}, `${cur} ${fmt(v)}`));
+      c.appendChild(r);
+    });
+    return c;
+  };
+  cmp.appendChild(col("Now", [["Subtotal", before.subtotal || 0], ["Tax", before.tax || 0], ["Total", before.total || 0, true]]));
+  cmp.appendChild(col("After switching", [["Subtotal (excl. VAT)", trial.totals.subtotal], ["VAT", trial.totals.tax], ["Total", trial.totals.total, true]]));
+  wrap.appendChild(cmp);
+  wrap.appendChild(el("p", { class: same ? "vat-compare-note" : "vat-compare-note warn" }, same
+    ? "The total stays the same."
+    : `The total goes ${trial.totals.total > round2(before.total || 0) ? "up" : "down"} by ${cur} ${fmt(Math.abs(trial.totals.total - round2(before.total || 0)))}`
+      + (trial.totals.total < round2(before.total || 0) ? " — usually because the old calculation added VAT on top of prices that already included it." : ".")
+      + " If this document has already been sent, consider leaving it as it is."));
+  wrap.appendChild(el("p", { class: "vat-compare-note" }, "Nothing is saved until you press Save in the document. Close it without saving to keep it as it was."));
+  confirmModal(wrap, () => {
+    toCategoryVat(docBuilder, biz);
+    // Rebuild the builder around the switched copy.
+    closeModal();
+    openDocBuilder();
+    toast("Switched to category VAT — press Save to keep it", "ok", 4500);
+  }, { title: "Switch to category VAT?", confirmLabel: "Switch", danger: false });
 };
 
 // Convert a source document (e.g. a Quotation) into a NEW linked document of
@@ -66,9 +115,15 @@ const convertDoc = (src, targetType) => {
   if (cfg.hasDelivery && !copy.delivery) {
     copy.delivery = { mode: "own", driverName: "", driverPhone: "", transportCompany: "", vehicleNo: "" };
   }
+  // The converted document is new, so it uses category VAT even when its
+  // source was saved before that existed. The source itself is not touched.
+  const wasOld = !isCalcV2(copy);
+  toCategoryVat(copy, biz);
   docBuilder = copy;
   openDocBuilder();
-  toast(`Converting ${DOC_TYPES[src.type].shortLabel} #${src.number} → ${cfg.shortLabel}`);
+  toast(wasOld
+    ? `Converting ${DOC_TYPES[src.type].shortLabel} #${src.number} → ${cfg.shortLabel}, with VAT from each product's category`
+    : `Converting ${DOC_TYPES[src.type].shortLabel} #${src.number} → ${cfg.shortLabel}`, "ok", wasOld ? 4500 : 1800);
 };
 
 // Re-apply the selected customer's rate card to every line that came from the
@@ -87,6 +142,14 @@ const repriceLineItems = (includeManual = false) => {
     const list = Number(li.listRate);
     if (!list && list !== 0) return; // ad-hoc line with no list price
     const { pct } = resolveDiscount({ category: li.catPath?.[0], subCategory1: li.catPath?.[1], subCategory2: li.catPath?.[2], subCategory3: li.catPath?.[3] }, rules);
+    if (isCalcV2(docBuilder)) {
+      // Only the discount changes; the line's VAT snapshot is left as taken.
+      const before = li.discountedRate, wasManual = li.manualRate;
+      if (includeManual) li.manualRate = false;
+      if (!li.manualRate) applyDiscountToLine(li, pct);
+      if (li.discountedRate !== before || wasManual !== li.manualRate) changed++;
+      return;
+    }
     const net = pct ? +(list * (1 - pct / 100)).toFixed(2) : list;
     if (net !== li.rate || pct !== li.discountPct || li.manualRate) changed++;
     li.rate = net; li.discountPct = pct;
@@ -103,37 +166,21 @@ const applyLineDiscount = (li, pct, rateInp) => {
   const list = Number(li.listRate);
   if (!isFinite(list)) return;
   const p = clampPct(pct);
+  if (isCalcV2(docBuilder)) {
+    applyDiscountToLine(li, p);
+    if (rateInp) rateInp.value = round2(li.discountedRate);
+    return;
+  }
   li.discountPct = p;
   li.rate = p ? +(list * (1 - p / 100)).toFixed(2) : list;
   li.manualRate = false;
   if (rateInp) rateInp.value = li.rate;
 };
 
+// Totals come from the calculation engine (05b-vat-and-totals.js).
 const recomputeTotals = () => {
-  const t = docBuilder.totals;
-  const r = (t.taxRate || 0) / 100;
-  const sep = !!docBuilder.separateVat;
-  let base = 0, taxableBase = 0, tax = 0;
-  docBuilder.lineItems.forEach(li => {
-    const line = li.qty * li.rate;
-    if (sep && li.taxable && li.rateIncludesVat && r > 0) {
-      const b = line / (1 + r); base += b; taxableBase += b; tax += line - b;
-    } else if (sep && li.taxable) {
-      base += line; taxableBase += line; tax += line * r;
-    } else {
-      base += line; if (li.taxable) taxableBase += line;
-    }
-  });
-  if (!sep) tax = taxableBase * r;
-  t.subtotal = base;
-  t.discountGiven = docBuilder.lineItems.reduce((s, li) => {
-    const list = Number(li.listRate);
-    if (!list && list !== 0) return s;
-    return s + (li.qty * Math.max(0, list - li.rate));
-  }, 0);
-  t.taxable = taxableBase;
-  t.tax = tax;
-  t.total = t.subtotal + t.tax + Number(t.delivery || 0) + Number(t.freight || 0) + Number(t.insurance || 0) + Number(t.legal || 0) + Number(t.inspection || 0) + Number(t.other1 || 0) + Number(t.other2 || 0);
+  computeDocTotals(docBuilder);
+  if (!docBuilder.shipping) docBuilder.shipping = {};
   const gw = docBuilder.lineItems.reduce((s, li) => s + (li.qty * (li.weight || 0)), 0);
   if (gw > 0 && !docBuilder.shipping._userSetWeight) docBuilder.shipping.grossWeight = gw.toFixed(2) + " kg";
 };
@@ -158,6 +205,14 @@ const openDocBuilder = () => {
   const STEP_LABELS = { party: "Party", items: "Items", charges: "Charges", delivery: "Delivery", details: "Details" };
   let wrap = steps.party;
 
+  // Old documents: say why they look different, and offer the switch.
+  if (!isCalcV2(docBuilder) && !DOC_TYPES[docBuilder.type].hidePrices && (docBuilder.lineItems || []).length) {
+    const note = el("div", { class: "vat-old-note" });
+    note.appendChild(el("div", {}, "Saved before VAT moved to categories — this document keeps its old calculation and TAX column."));
+    note.appendChild(el("button", { type: "button", class: "btn btn-secondary", onclick: offerCategoryVatSwitch }, ic("receipt", "Switch to category VAT…")));
+    wrap.appendChild(note);
+  }
+
   // Header info
   wrap.appendChild(el("div", { class: "row" }, [
     inputField("Document #", "number", docBuilder),
@@ -167,8 +222,8 @@ const openDocBuilder = () => {
 
   // Customer
   const custField = el("div", { class: "field" });
-  custField.appendChild(el("label", {}, `${DOC_TYPES[docBuilder.type].partyLabel} *`));
-  const custSel = el("select", { onchange: (e) => {
+  custField.appendChild(el("label", { for: "doc-party" }, `${DOC_TYPES[docBuilder.type].partyLabel} *`));
+  const custSel = el("select", { id: "doc-party", onchange: (e) => {
     if (e.target.value === "__new__") {
       openCustomerModal(null, (newCust) => {
         docBuilder.customerId = newCust.id;
@@ -177,14 +232,21 @@ const openDocBuilder = () => {
       });
       return;
     }
-    docBuilder.customerId = parseInt(e.target.value);
+    selectCustomer(parseInt(e.target.value));
+  }});
+  // Every way a customer becomes selected goes through here, so the lines are
+  // always priced with that customer's discounts — including when a search
+  // narrows the list to one and it is picked automatically.
+  const selectCustomer = (id) => {
+    if (docBuilder.customerId === id) return;
+    docBuilder.customerId = id;
     const n = repriceLineItems();
     renderResults();
     drawNpDisc();
     drawDiscLink();
     if (n) { recomputeTotals(); rerenderLI(); updateTotals(); toast(`${n} line${n === 1 ? "" : "s"} re-priced for this customer`); }
-  }});
-  const custSearch = el("input", { placeholder: "🔍 Search " + DOC_TYPES[docBuilder.type].partyLabel.toLowerCase() + "...", style: { marginBottom: "8px" } });
+  };
+  const custSearch = el("input", { type: "search", "aria-label": "Search " + DOC_TYPES[docBuilder.type].partyLabel.toLowerCase() + "s", placeholder: "Search " + DOC_TYPES[docBuilder.type].partyLabel.toLowerCase() + "...", style: { marginBottom: "8px" } });
   const refreshCustSel = (q = "") => {
     custSel.innerHTML = "";
     custSel.appendChild(el("option", { value: "" }, "-- select --"));
@@ -200,7 +262,7 @@ const openDocBuilder = () => {
       if (docBuilder.customerId === c.id) o.selected = true;
       custSel.appendChild(o);
     });
-    if (cTerms.length && matches.length === 1) { custSel.value = matches[0].id; docBuilder.customerId = matches[0].id; }
+    if (cTerms.length && matches.length === 1) { custSel.value = matches[0].id; selectCustomer(matches[0].id); }
     custSel.appendChild(el("option", { value: "__new__" }, "+ Add new..."));
     drawDiscLink();
   };
@@ -215,7 +277,7 @@ const openDocBuilder = () => {
     if (!cust) return;
     const rules = Array.isArray(cust.discountRules) ? cust.discountRules : [];
     discLinkRow.appendChild(el("button", { type: "button", class: "li-note-reset",
-      onclick: () => openCustomerModal(cust, null, drawDiscLink) }, "✏️ Edit discounts"));
+      onclick: () => openCustomerModal(cust, null, drawDiscLink) }, ic("edit", "Edit discounts")));
     discLinkRow.appendChild(el("span", { style: { fontSize: "11px", color: "var(--muted)", marginLeft: "8px" } },
       rules.length
         ? `${rules.length} categor${rules.length === 1 ? "y" : "ies"} discounted`
@@ -243,8 +305,8 @@ const openDocBuilder = () => {
       inputField("Ship Date", "shipDate", docBuilder.shipping),
     ]));
     const grossField = el("div", { class: "field" });
-    grossField.appendChild(el("label", {}, "Est. Gross Weight (auto)"));
-    grossInp = el("input", { value: docBuilder.shipping.grossWeight || "", oninput: (e) => { docBuilder.shipping.grossWeight = e.target.value; docBuilder.shipping._userSetWeight = true; }});
+    grossField.appendChild(el("label", { for: "doc-gross" }, "Est. Gross Weight (auto)"));
+    grossInp = el("input", { id: "doc-gross", value: docBuilder.shipping.grossWeight || "", oninput: (e) => { docBuilder.shipping.grossWeight = e.target.value; docBuilder.shipping._userSetWeight = true; }});
     grossField.appendChild(grossInp);
     shipCard.appendChild(grossField);
     shipCard.appendChild(inputField("Total Packages", "totalPackages", docBuilder.shipping));
@@ -262,7 +324,10 @@ const openDocBuilder = () => {
     liList.innerHTML = "";
     rateInputs.length = 0;
     const hdr = el("div", { class: "li-header" });
-    ["#", "Description", "Unit", "Qty", "Rate", ""].forEach(t => hdr.appendChild(el("div", {}, t)));
+    const v2 = isCalcV2(docBuilder);
+    // In category-VAT documents the editable rate is the discounted rate,
+    // excluding VAT — the same figure the document prints in that column.
+    ["#", "Description", "Unit", "Qty", v2 ? "Rate (excl. VAT)" : "Rate", ""].forEach(t => hdr.appendChild(el("div", {}, t)));
     liList.appendChild(hdr);
     docBuilder.lineItems.forEach((li, idx) => {
       const row = el("div", { class: "li-row" });
@@ -270,8 +335,10 @@ const openDocBuilder = () => {
       row.appendChild(el("input", { class: "li-desc", placeholder: "Description", "aria-label": "Description", value: li.description, oninput: (e) => { li.description = e.target.value; }}));
       row.appendChild(el("input", { class: "li-unit", placeholder: "Unit", "aria-label": "Unit", value: li.unit, oninput: (e) => { li.unit = e.target.value; }}));
       row.appendChild(el("input", { class: "li-qty", type: "number", inputmode: "decimal", placeholder: "Qty", "aria-label": "Quantity", value: li.qty, oninput: (e) => { li.qty = parseFloat(e.target.value) || 0; recomputeTotals(); refreshTotals(); if (docBuilder.shipping._userSetWeight === false || !docBuilder.shipping._userSetWeight) updateGross(); }}));
-      const rateInp = el("input", { class: "li-rate", type: "number", inputmode: "decimal", placeholder: "Rate", "aria-label": "Rate", value: li.rate, oninput: (e) => {
-        li.rate = parseFloat(e.target.value) || 0;
+      const rateInp = el("input", { class: "li-rate", type: "number", inputmode: "decimal", placeholder: "Rate",
+        "aria-label": v2 ? "Discounted rate, excluding VAT" : "Rate", value: v2 ? round2(li.discountedRate) : li.rate, oninput: (e) => {
+        if (v2) li.discountedRate = parseFloat(e.target.value) || 0;
+        else li.rate = parseFloat(e.target.value) || 0;
         li.manualRate = true; // don't overwrite a hand-typed rate on reprice
         recomputeTotals(); refreshTotals(); rerenderNote(idx);
       }});
@@ -297,6 +364,7 @@ const openDocBuilder = () => {
     }
     const list = Number(li.listRate);
     const hasList = isFinite(list);
+    if (isCalcV2(docBuilder)) { drawNoteV2(note, li, rateInp); return; }
     if (li.manualRate) {
       note.appendChild(el("span", { class: "li-note-manual" }, "rate set manually"));
       if (hasList) {
@@ -314,6 +382,28 @@ const openDocBuilder = () => {
       li.discountPct
         ? `list ${fmt(list)} → ${fmt(li.rate)} (−${li.discountPct}%)`
         : `list ${fmt(list)} — no discount`));
+  }
+  // Category-VAT documents: say where the rate came from in money, not
+  // percentages — the price as entered, the VAT-exclusive unit rate, and the
+  // discounted rate. Builder only; the document itself prints just the rates.
+  function drawNoteV2(note, li, rateInp) {
+    const bits = [];
+    if (li.includesVat && li.taxRate > 0) bits.push(`price ${money(li.enteredPrice)} incl. ${li.taxRate}% VAT`);
+    bits.push(`unit rate ${money(li.unitRate)} excl. VAT`);
+    if (li.manualRate) {
+      note.appendChild(el("span", { class: "li-note-none" }, bits.join(" → ")));
+      note.appendChild(el("span", { class: "li-note-manual" }, "discounted rate typed by hand"));
+      note.appendChild(el("button", { type: "button", class: "li-note-reset", title: "Go back to the unit rate and the customer's discount",
+        onclick: () => {
+          applyLineDiscount(li, li.discountValue || 0, rateInp);
+          recomputeTotals(); refreshTotals();
+          drawNote(note, li, rateInp);
+        } }, "use rate card"));
+      return;
+    }
+    if (li.discountedRate !== li.unitRate) bits.push(`discounted ${money(li.discountedRate)}`);
+    note.appendChild(el("span", { class: li.discountedRate !== li.unitRate ? "li-note-disc" : "li-note-none" }, bits.join(" → ")));
+    if (!li.taxRate) note.appendChild(el("span", { class: "li-note-none" }, "· no VAT"));
   }
   function rerenderNote(idx) {
     const note = document.getElementById(`li-note-${idx}`);
@@ -349,21 +439,21 @@ const openDocBuilder = () => {
           toast(changed ? `${changed} line${changed === 1 ? "" : "s"} updated` : "Already matching the current discounts");
         },
         { title: "Update rates?", confirmLabel: "Update rates", danger: false });
-    } }, "\u{1F504} Update rates to current discount"));
+    } }, ic("refresh", "Update rates to current discount")));
   liCard.appendChild(liTools);
 
   // Add line item — segmented: Existing product / New product
   const addWrap = el("div", { style: { marginTop: 10 } });
   const segTabs = el("div", { class: "seg-tabs" });
-  const tabExisting = el("button", { type: "button", class: "seg-tab active" }, "📦 Existing product");
-  const tabNew = el("button", { type: "button", class: "seg-tab" }, "✨ New product");
-  const tabBulk = el("button", { type: "button", class: "seg-tab" }, "📋 Bulk paste");
+  const tabExisting = el("button", { type: "button", class: "seg-tab active" }, ic("box", "Existing product"));
+  const tabNew = el("button", { type: "button", class: "seg-tab" }, ic("plusCircle", "New product"));
+  const tabBulk = el("button", { type: "button", class: "seg-tab" }, ic("clipboard", "Bulk paste"));
   segTabs.appendChild(tabExisting); segTabs.appendChild(tabNew); segTabs.appendChild(tabBulk);
   addWrap.appendChild(segTabs);
 
   // --- Pane: existing product ---
   const existingPane = el("div", { class: "seg-pane" });
-  const prodSearch = el("input", { placeholder: "🔍 Search products by name, part no, category...", style: { marginBottom: "8px" } });
+  const prodSearch = el("input", { type: "search", "aria-label": "Search products", placeholder: "Search products by name, part no, category…", style: { marginBottom: "8px" } });
   existingPane.appendChild(prodSearch);
 
   // Category quick-filter chips. Redrawn whenever the catalogue changes, so a
@@ -371,14 +461,23 @@ const openDocBuilder = () => {
   let activePickCat = "";
   const catChipRow = el("div", { style: { display: "flex", flexWrap: "wrap", gap: "5px", marginBottom: "8px" } });
   const results = el("div", { class: "prod-results" });
-  const existQty = el("input", { type: "number", class: "qty-inline", value: 1, min: "0", title: "Default qty" });
+  const existQty = el("input", { type: "number", class: "qty-inline", value: 1, min: "0", title: "Default qty", "aria-label": "Default quantity" });
 
   const addProductLine = (p, qty, packs) => {
     const rules = customerRules(docBuilder.customerId);
     const { pct } = resolveDiscount(p, rules);
     const listRate = Number(p.rate) || 0;
+    if (isCalcV2(docBuilder)) {
+      docBuilder.lineItems.push(makeLine({ product: p, qty: parseFloat(qty) || 1, discountPct: pct,
+        extra: { partNumber: p.partNumber || String(docBuilder.lineItems.length + 1),
+          packQty: Number(p.packQty) || 0, packUnit: p.packUnit || "", packs: Number(packs) || 0 } }));
+      recomputeTotals(); rerenderLI(); updateTotals(); updateGross();
+      toast(`Added ${p.description}${packs ? ` (${packs} ${p.packUnit || "box"})` : ""}`);
+      return;
+    }
     const netRate = pct ? +(listRate * (1 - pct / 100)).toFixed(2) : listRate;
     docBuilder.lineItems.push({
+      productId: p.id,
       partNumber: p.partNumber || String(docBuilder.lineItems.length + 1),
       description: p.description, unit: p.unit, qty: parseFloat(qty) || 1,
       rate: netRate, listRate: listRate, discountPct: pct,
@@ -412,28 +511,30 @@ const openDocBuilder = () => {
     matches.slice(0, 50).forEach(p => {
       const rules = customerRules(docBuilder.customerId);
       const { pct } = resolveDiscount(p, rules);
-      const listRate = Number(p.rate) || 0;
-      const netRate = pct ? +(listRate * (1 - pct / 100)).toFixed(2) : listRate;
+      // What the line will print: the VAT-exclusive unit rate and, when this
+      // customer has a discount, the discounted rate — as amounts, never as a
+      // percentage or a crossed-out "was" price.
+      const preview = isCalcV2(docBuilder)
+        ? makeLine({ product: p, qty: 1, discountPct: pct })
+        : { unitRate: Number(p.rate) || 0, discountedRate: pct ? (Number(p.rate) || 0) * (1 - pct / 100) : Number(p.rate) || 0 };
       const row = el("div", { class: "prod-result-row" });
       const info = el("div", { style: { flex: "1", minWidth: "0" } });
       info.appendChild(el("div", { style: { fontWeight: 600, fontSize: "13px", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" } }, p.description));
       const metaRow = el("div", { style: { fontSize: "11px", color: "var(--muted)", display: "flex", gap: "6px", alignItems: "center", flexWrap: "wrap" } });
       if (p.category) metaRow.appendChild(el("span", {}, p.category));
-      if (pct) {
-        metaRow.appendChild(el("span", { style: { textDecoration: "line-through", opacity: ".7" } }, `${activeBiz().currency} ${fmt(listRate)}`));
-        metaRow.appendChild(el("span", { style: { color: "var(--accent)", fontWeight: 700 } }, `${activeBiz().currency} ${fmt(netRate)}/${p.unit}`));
-        metaRow.appendChild(el("span", { class: "disc-badge" }, `-${pct}%`));
-      } else {
-        metaRow.appendChild(el("span", {}, `${activeBiz().currency} ${fmt(listRate)}/${p.unit}`));
+      const cur = activeBiz().currency;
+      metaRow.appendChild(el("span", {}, `Rate ${cur} ${money(preview.unitRate)}/${p.unit}`));
+      if (preview.discountedRate !== preview.unitRate) {
+        metaRow.appendChild(el("span", { style: { color: "var(--accent)", fontWeight: 700 } }, `→ ${cur} ${money(preview.discountedRate)} for this customer`));
       }
       info.appendChild(metaRow);
       row.appendChild(info);
       const packN = Number(p.packQty) || 0;
-      const qtyInp = el("input", { type: "number", value: existQty.value || 1, min: "0", style: { width: "56px", flex: "none", textAlign: "right" }, title: "Qty" });
+      const qtyInp = el("input", { type: "number", "aria-label": `Quantity of ${p.description}`, value: existQty.value || 1, min: "0", style: { width: "56px", flex: "none", textAlign: "right" }, title: "Qty" });
       row.appendChild(qtyInp);
       if (packN > 0) {
         // Toggle between entering loose units and whole packs.
-        const modeSel = el("select", { style: { width: "70px", flex: "none", fontSize: "11px", padding: "5px" } });
+        const modeSel = el("select", { "aria-label": `Quantity in ${p.unit} or ${p.packUnit || "box"}`, style: { width: "70px", flex: "none", fontSize: "11px", padding: "5px", minHeight: "32px" } });
         modeSel.appendChild(el("option", { value: "unit" }, p.unit));
         modeSel.appendChild(el("option", { value: "pack" }, p.packUnit || "box"));
         row.appendChild(modeSel);
@@ -522,6 +623,16 @@ const openDocBuilder = () => {
       return;
     }
     const { pct } = resolveDiscount(np, customerRules(docBuilder.customerId));
+    if (isCalcV2(docBuilder)) {
+      const li = makeLine({ description: np.description, unit: np.unit, qty: 1, enteredPrice: Number(np.rate) || 0, catPath: productPath(np), discountPct: pct });
+      const cur = activeBiz().currency;
+      const bits = [li.includesVat && li.taxRate
+        ? `price includes ${li.taxRate}% VAT → rate ${cur} ${money(li.unitRate)}`
+        : `rate ${cur} ${money(li.unitRate)}${li.taxRate ? ` + ${li.taxRate}% VAT` : ", no VAT"}`];
+      if (li.discountedRate !== li.unitRate) bits.push(`${cur} ${money(li.discountedRate)} for this customer`);
+      npDiscNote.appendChild(el("span", { class: li.discountedRate !== li.unitRate ? "li-note-disc" : "li-note-none" }, bits.join(" · ")));
+      return;
+    }
     if (!pct) { npDiscNote.appendChild(el("span", { class: "li-note-none" }, "No category discount for this customer.")); return; }
     const net = +((Number(np.rate) || 0) * (1 - pct / 100)).toFixed(2);
     npDiscNote.appendChild(el("span", { class: "li-note-disc" },
@@ -551,7 +662,7 @@ const openDocBuilder = () => {
   npQtyField.appendChild(npQty);
   npRow.appendChild(npQtyField);
   const npRateField = el("div", { class: "field" });
-  npRateField.appendChild(el("label", {}, "Rate (list) *"));
+  npRateField.appendChild(el("label", {}, "Price *"));
   const npRate = el("input", { type: "number", inputmode: "decimal", value: np.rate, oninput: (e) => { np.rate = parseFloat(e.target.value) || 0; drawNpDisc(); } });
   npRateField.appendChild(npRate);
   npRow.appendChild(npRateField);
@@ -569,7 +680,13 @@ const openDocBuilder = () => {
     if (!np.description.trim()) { toast("Description required", "err"); return; }
     const listRate = Number(np.rate) || 0;
     const { pct } = resolveDiscount(np, customerRules(docBuilder.customerId));
-    docBuilder.lineItems.push({
+    const newProdId = np.saveToCatalog ? uid("prod") : undefined;
+    if (isCalcV2(docBuilder)) {
+      docBuilder.lineItems.push(makeLine({ description: np.description.trim(), unit: np.unit, qty: np.qty || 1,
+        enteredPrice: listRate, catPath: productPath(np), discountPct: pct,
+        extra: { productId: newProdId, partNumber: String(docBuilder.lineItems.length + 1) } }));
+    } else docBuilder.lineItems.push({
+      productId: newProdId,
       partNumber: String(docBuilder.lineItems.length + 1),
       description: np.description.trim(), unit: np.unit, qty: np.qty || 1,
       rate: pct ? +(listRate * (1 - pct / 100)).toFixed(2) : listRate,
@@ -578,8 +695,8 @@ const openDocBuilder = () => {
     });
     if (np.saveToCatalog) {
       db.products.push({
-        id: uid("prod"), businessId: db.activeBusinessId, partNumber: "", description: np.description.trim(),
-        unit: np.unit, rate: listRate, weight: np.weight || 0, taxable: np.taxable, hsn: "", notes: "",
+        id: newProdId, businessId: db.activeBusinessId, partNumber: "", description: np.description.trim(),
+        unit: np.unit, rate: listRate, weight: np.weight || 0, hsn: "", notes: "",
         category: (np.category || "").trim(), subCategory1: (np.subCategory1 || "").trim(),
         subCategory2: (np.subCategory2 || "").trim(), subCategory3: (np.subCategory3 || "").trim(),
         packQty: 0, packUnit: "box"
@@ -590,7 +707,7 @@ const openDocBuilder = () => {
     recomputeTotals(); rerenderLI(); updateTotals(); updateGross();
     npDesc.value = ""; np.description = ""; npQty.value = 1; np.qty = 1; npRate.value = 0; np.rate = 0;
     drawNpDisc();
-    toast(pct ? `Added — ${pct}% off applied` : (np.saveToCatalog ? "Added & saved to catalog" : "Line item added"));
+    toast(np.saveToCatalog ? "Added & saved to catalog" : "Line item added");
   }}, "+ Add to document");
   newPane.appendChild(npAddBtn);
   addWrap.appendChild(newPane);
@@ -598,7 +715,7 @@ const openDocBuilder = () => {
   // --- Pane: bulk paste ---
   const bulkPane = el("div", { class: "seg-pane", style: { display: "none" } });
   bulkPane.appendChild(el("div", { style: { fontSize: "12px", color: "var(--muted)", marginBottom: "6px" } },
-    "One item per line: Description, Qty, Rate, Unit (unit optional). If the description matches a saved product, its rate/unit/tax and the customer's category discount are applied automatically. Type a rate to override it."));
+    "One item per line: Description, Qty, Price, Unit (unit optional). If the description matches a saved product, its price, unit, category VAT and the customer's discount are applied automatically. Type a price to override it."));
   const bulkTa = el("textarea", { rows: 6, placeholder: "4 inch PVC pipe, 50, 350, m\n1/2 inch CPVC elbow, 100, 45" });
   bulkPane.appendChild(bulkTa);
   const bulkAddBtn = el("button", { class: "btn btn-green btn-full", style: { marginTop: 8 }, onclick: async (e) => {
@@ -617,7 +734,21 @@ const openDocBuilder = () => {
       const typedRate = rateStr !== undefined && rateStr !== "";
       const listRate = match ? Number(match.rate) || 0 : 0;
       const pct = match && !typedRate ? resolveDiscount(match, rules).pct : 0;
+      if (isCalcV2(docBuilder)) {
+        // A typed price is this item's price, under the same VAT rule as its
+        // category; with no price, the catalogue price and the customer's
+        // discount apply.
+        docBuilder.lineItems.push(makeLine({
+          product: match || null, description: match ? match.description : description,
+          unit: unit || (match ? match.unit : "pcs"), qty: parseFloat(qtyStr) || 1,
+          enteredPrice: typedRate ? (parseFloat(rateStr) || 0) : listRate,
+          catPath: match ? productPath(match) : [], discountPct: pct,
+          extra: { partNumber: (match && match.partNumber) || String(docBuilder.lineItems.length + 1) } }));
+        added++;
+        return;
+      }
       docBuilder.lineItems.push({
+        productId: match ? match.id : undefined,
         partNumber: (match && match.partNumber) || String(docBuilder.lineItems.length + 1),
         description: match ? match.description : description,
         unit: unit || (match ? match.unit : "pcs"),
@@ -653,7 +784,11 @@ const openDocBuilder = () => {
   wrap.appendChild(liCard);
 
   wrap = steps.charges;
-  wrap.appendChild(checkboxField("Separate VAT from prices", "separateVat", docBuilder, () => { recomputeTotals(); updateTotals(); }));
+  wrap.appendChild(checkboxField(isCalcV2(docBuilder) ? "Show VAT separately in the summary" : "Separate VAT from prices", "separateVat", docBuilder, () => { recomputeTotals(); updateTotals(); }));
+  if (isCalcV2(docBuilder)) {
+    wrap.appendChild(el("div", { style: { fontSize: "11.5px", color: "var(--muted)", margin: "-4px 0 10px" } },
+      "VAT rates come from each product's category. This only changes how VAT is laid out in the summary — never the rates or the total."));
+  }
   // Totals
   const totCard = el("div", { class: "card totals" });
   const totCt = el("div", { id: "tot-ct" });
@@ -662,6 +797,7 @@ const openDocBuilder = () => {
     totCt.innerHTML = "";
     const t = docBuilder.totals;
     if (docBuilder._onTotals) docBuilder._onTotals();
+    if (isCalcV2(docBuilder)) { drawTotalsV2(); return; }
     const rowT = (l, v, key) => {
       const r = el("div", { class: "totals-row" });
       r.appendChild(el("div", {}, l));
@@ -673,7 +809,7 @@ const openDocBuilder = () => {
     const rowInp = (l, k) => {
       const r = el("div", { class: "totals-row" });
       r.appendChild(el("div", {}, l));
-      const i = el("input", { type: "number", inputmode: "decimal", value: t[k] || 0, style: { width: "100px", textAlign: "right" }, oninput: (e) => { t[k] = parseFloat(e.target.value) || 0; recomputeTotals(); refreshTotals(); }});
+      const i = el("input", { type: "number", inputmode: "decimal", "aria-label": l, value: t[k] || 0, style: { width: "100px", textAlign: "right" }, oninput: (e) => { t[k] = parseFloat(e.target.value) || 0; recomputeTotals(); refreshTotals(); }});
       r.appendChild(i);
       return r;
     };
@@ -681,7 +817,7 @@ const openDocBuilder = () => {
     totCt.appendChild(rowT("Taxable", t.taxable, "taxable"));
     const taxRow = el("div", { class: "totals-row" });
     taxRow.appendChild(el("div", {}, "Tax rate %"));
-    taxRow.appendChild(el("input", { type: "number", inputmode: "decimal", value: t.taxRate, style: { width: "100px", textAlign: "right" }, oninput: (e) => { t.taxRate = parseFloat(e.target.value) || 0; recomputeTotals(); refreshTotals(); }}));
+    taxRow.appendChild(el("input", { type: "number", inputmode: "decimal", "aria-label": "Tax rate %", value: t.taxRate, style: { width: "100px", textAlign: "right" }, oninput: (e) => { t.taxRate = parseFloat(e.target.value) || 0; recomputeTotals(); refreshTotals(); }}));
     totCt.appendChild(taxRow);
     totCt.appendChild(rowT("Tax", t.tax, "tax"));
     totCt.appendChild(rowInp("Delivery", "delivery"));
@@ -699,9 +835,57 @@ const openDocBuilder = () => {
     gr.appendChild(grv);
     totCt.appendChild(gr);
   };
+  // Category-VAT summary: the same rows the printed document shows
+  // (docSummaryRows), with the extra charges as inputs. No tax-rate box —
+  // rates come from the categories.
+  let v2Keys = "";
+  const drawTotalsV2 = () => {
+    const t = docBuilder.totals;
+    const s = docSummaryRows(docBuilder);
+    v2Keys = s.rows.map(r => r.key).join("|");
+    const money = (v) => `${docBuilder.currency} ${fmt(v)}`;
+    s.rows.forEach(r => {
+      const row = el("div", { class: "totals-row" + (r.sub ? " sub" : "") });
+      row.appendChild(el("div", {}, r.label));
+      const ve = el("div", {}, money(r.value));
+      totDisplays[r.key] = ve;
+      row.appendChild(ve);
+      totCt.appendChild(row);
+    });
+    const rowInp = (l, k) => {
+      const r = el("div", { class: "totals-row" });
+      r.appendChild(el("div", {}, l));
+      r.appendChild(el("input", { type: "number", inputmode: "decimal", "aria-label": l, value: t[k] || 0, style: { width: "100px", textAlign: "right" },
+        oninput: (e) => { t[k] = parseFloat(e.target.value) || 0; recomputeTotals(); refreshTotals(); } }));
+      return r;
+    };
+    totCt.appendChild(rowInp("Delivery", "delivery"));
+    if (docBuilder.type !== "QT") {
+      totCt.appendChild(rowInp("Freight", "freight"));
+      totCt.appendChild(rowInp("Insurance", "insurance"));
+      totCt.appendChild(rowInp("Legal/Consular", "legal"));
+      totCt.appendChild(rowInp("Inspection/Cert.", "inspection"));
+    }
+    const gr = el("div", { class: "totals-row grand" });
+    gr.appendChild(el("div", {}, s.grandLabel));
+    totDisplays.grand = el("div", {}, money(t.total));
+    gr.appendChild(totDisplays.grand);
+    totCt.appendChild(gr);
+    totDisplays.note = el("div", { class: "totals-note" }, s.note);
+    totCt.appendChild(totDisplays.note);
+  };
   const refreshTotals = () => {
     const t = docBuilder.totals;
     if (docBuilder._onTotals) docBuilder._onTotals();
+    if (isCalcV2(docBuilder)) {
+      const s = docSummaryRows(docBuilder);
+      // A tax rate appearing or disappearing changes which rows exist.
+      if (s.rows.map(r => r.key).join("|") !== v2Keys) { updateTotals(); return; }
+      s.rows.forEach(r => { if (totDisplays[r.key]) totDisplays[r.key].textContent = `${docBuilder.currency} ${fmt(r.value)}`; });
+      totDisplays.grand.textContent = `${docBuilder.currency} ${fmt(t.total)}`;
+      totDisplays.note.textContent = s.note;
+      return;
+    }
     if (totDisplays.subtotal) totDisplays.subtotal.textContent = `${docBuilder.currency} ${fmt(t.subtotal)}`;
     if (totDisplays.taxable) totDisplays.taxable.textContent = `${docBuilder.currency} ${fmt(t.taxable)}`;
     if (totDisplays.tax) totDisplays.tax.textContent = `${docBuilder.currency} ${fmt(t.tax)}`;
@@ -814,8 +998,8 @@ const openDocBuilder = () => {
     bankBody.appendChild(el("div", { style: { fontSize: "12px", color: "var(--muted)" } }, "No bank accounts saved. Add one in Settings → Bank accounts."));
   } else {
     const bf = el("div", { class: "field" });
-    bf.appendChild(el("label", {}, "Account to show"));
-    const bs = el("select", { onchange: (e) => docBuilder.bankId = e.target.value || "" });
+    bf.appendChild(el("label", { for: "doc-bank" }, "Account to show"));
+    const bs = el("select", { id: "doc-bank", onchange: (e) => docBuilder.bankId = e.target.value || "" });
     bs.appendChild(el("option", { value: "" }, "All accounts"));
     banks.forEach(b => {
       const o = el("option", { value: b.id }, [b.bankName, b.accountNumber].filter(Boolean).join(" — "));
@@ -830,8 +1014,8 @@ const openDocBuilder = () => {
 
   // Status
   const stField = el("div", { class: "field" });
-  stField.appendChild(el("label", {}, "Status"));
-  const stSel = el("select", { onchange: (e) => docBuilder.status = e.target.value });
+  stField.appendChild(el("label", { for: "doc-status" }, "Status"));
+  const stSel = el("select", { id: "doc-status", onchange: (e) => docBuilder.status = e.target.value });
   ["Draft", "Sent", "Confirmed", "Cancelled"].forEach(s => {
     const o = el("option", { value: s }, s);
     if (docBuilder.status === s) o.selected = true;

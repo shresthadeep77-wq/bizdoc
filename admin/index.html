@@ -62,10 +62,7 @@ a { color: var(--primary); }
 }
 .admin-brand strong { display: block; font-size: 15px; line-height: 1.1; }
 .admin-brand em { font-style: normal; font-size: 11px; color: #8fa6bd; letter-spacing: .09em; text-transform: uppercase; }
-.admin-mark {
-  width: 32px; height: 32px; border-radius: 8px; background: var(--primary-light); color: #fff;
-  display: grid; place-items: center; font-weight: 700; font-size: 13px; flex: 0 0 32px;
-}
+.admin-mark { width: 32px; height: 32px; border-radius: 8px; flex: 0 0 32px; display: block; }
 .admin-nav { display: flex; flex-direction: column; gap: 2px; }
 .admin-nav a {
   padding: 9px 12px; border-radius: 8px; color: #cfdae6; text-decoration: none;
@@ -253,7 +250,7 @@ tbody tr:hover { background: #fafbfc; }
     <h1 style="font-size:20px;margin-bottom:10px">BizDoc Admin needs JavaScript</h1>
     <p style="color:#5b6472">The dashboard reads data stored in this browser and draws it here, so it
     cannot run with JavaScript turned off.</p>
-    <p style="margin-top:12px"><a href="../">Back to BizDoc</a></p>
+    <p style="margin-top:12px"><a href="../app/">Back to BizDoc</a></p>
   </div>
 </noscript>
 
@@ -1486,8 +1483,8 @@ const renderRangePicker = () => {
 
 const renderSidebar = () => {
   const aside = el("aside", { class: "sidebar" });
-  const brand = el("a", { class: "admin-brand", href: "../", title: "Back to BizDoc" });
-  brand.appendChild(el("span", { class: "admin-mark" }, "PI"));
+  const brand = el("a", { class: "admin-brand", href: "../app/", title: "Back to BizDoc" });
+  brand.appendChild(el("img", { class: "admin-mark", src: "../icon.svg", alt: "", width: "32", height: "32" }));
   brand.appendChild(el("span", {}, [el("strong", {}, "BizDoc"), el("em", {}, "Admin")]));
   aside.appendChild(brand);
 
@@ -1502,7 +1499,7 @@ const renderSidebar = () => {
   });
   aside.appendChild(nav);
 
-  aside.appendChild(el("a", { class: "back-link", href: "../" }, "← Back to the app"));
+  aside.appendChild(el("a", { class: "back-link", href: "../app/" }, "← Back to the app"));
   return aside;
 };
 

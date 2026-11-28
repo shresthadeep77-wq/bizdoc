@@ -14,15 +14,46 @@ const ICON_PATHS = {
   trash: 'M3 6h18M8 6V4a2 2 0 012-2h4a2 2 0 012 2v2m3 0v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6h14zM10 11v6M14 11v6',
   chart: 'M3 3v18h18M8 17V9m4 8V5m4 12v-7',
   file: 'M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8l-6-6zM14 2v6h6',
+  // One line-icon set for the whole app: 24px grid, 2px round strokes, drawn to
+  // match the five tab icons above. These replace emoji, which every phone drew
+  // differently and screen readers read out by name ("wastebasket").
+  upload: 'M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1M16 8l-4-4-4 4M12 4v12',
+  share: 'M18 8a3 3 0 100-6 3 3 0 000 6zM6 15a3 3 0 100-6 3 3 0 000 6zM18 22a3 3 0 100-6 3 3 0 000 6zM8.6 13.5l6.8 4M15.4 6.5l-6.8 4',
+  copy: 'M9 9h10a1 1 0 011 1v10a1 1 0 01-1 1H9a1 1 0 01-1-1V10a1 1 0 011-1zM5 15H4a1 1 0 01-1-1V4a1 1 0 011-1h10a1 1 0 011 1v1',
+  clipboard: 'M9 3h6v4H9zM9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 12h6M9 16h4',
+  checkSquare: 'M9 11l3 3 8-8M20 12v6a2 2 0 01-2 2H6a2 2 0 01-2-2V6a2 2 0 012-2h9',
+  search: 'M11 18a7 7 0 100-14 7 7 0 000 14zM20 20l-4-4',
+  cloud: 'M7 19h10a4 4 0 00.6-7.96A6 6 0 006.2 9.1 4.5 4.5 0 007 19z',
+  folder: 'M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V7z',
+  undo: 'M9 14L4 9l5-5M4 9h11a5 5 0 010 10h-3',
+  building: 'M4 21V5a2 2 0 012-2h8a2 2 0 012 2v16M16 9h2a2 2 0 012 2v10M2 21h20M8 7h4M8 11h4M8 15h4',
+  receipt: 'M6 3h12v18l-3-2-3 2-3-2-3 2V3zM9 8h6M9 12h6M9 16h4',
+  save: 'M5 3h11l3 3v13a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2zM7 3v5h8V3M7 21v-7h10v7',
+  refresh: 'M20 11a8 8 0 00-14.9-4M4 4v4h4M4 13a8 8 0 0014.9 4M20 20v-4h-4',
+  star: 'M12 3l2.8 5.7 6.2.9-4.5 4.4 1 6.2L12 17.3l-5.5 2.9 1-6.2L3 9.6l6.2-.9z',
+  checkCircle: 'M9 12l2 2 4-4M12 21a9 9 0 100-18 9 9 0 000 18z',
+  hash: 'M5 9h14M5 15h14M10 3L8 21M16 3l-2 18',
+  bank: 'M3 10l9-6 9 6M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 21h18',
+  x: 'M6 6l12 12M18 6L6 18',
+  plusCircle: 'M12 8v8M8 12h8M12 21a9 9 0 100-18 9 9 0 000 18z',
+  wifi: 'M2 8.8a15 15 0 0120 0M5.5 12.4a10 10 0 0113 0M9 16a5 5 0 016 0M12 20h.01',
+  message: 'M21 11.5a8.4 8.4 0 01-12.1 7.6L3 21l1.9-5.6A8.5 8.5 0 1121 11.5z',
+  lock: 'M6 11h12a1 1 0 011 1v8a1 1 0 01-1 1H6a1 1 0 01-1-1v-8a1 1 0 011-1zM8 11V7a4 4 0 018 0v4',
 };
+// Icons drawn filled rather than stroked.
+const FILLED_ICONS = new Set(["whatsapp", "starFilled"]);
 const svgIcon = (name, cls = "ico") => {
   const wrap = document.createElement("span");
-  const stroke = name === "whatsapp"; // whatsapp icon uses fill not stroke
-  wrap.innerHTML = stroke
-    ? `<svg class="${cls}" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path d="${ICON_PATHS[name]}"/></svg>`
-    : `<svg class="${cls}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="${ICON_PATHS[name]}"/></svg>`;
+  // "starFilled" is the star path, filled in (the default terms preset).
+  const path = ICON_PATHS[name === "starFilled" ? "star" : name] || ICON_PATHS.file;
+  wrap.innerHTML = FILLED_ICONS.has(name)
+    ? `<svg class="${cls}" fill="currentColor" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg>`
+    : `<svg class="${cls}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg>`;
   return wrap.firstChild;
 };
+// Icon, or icon + label, as children for el(). The icon is decorative
+// (aria-hidden); the label — or the button's aria-label — says what it does.
+const ic = (name, label) => (label ? [svgIcon(name), label] : svgIcon(name));
 // Helper: build a button with icon + label, applies action-bar friendly markup
 const iconLabelBtn = (opts) => {
   const b = el("button", { class: opts.class || "btn", onclick: opts.onclick, title: opts.title || opts.label });

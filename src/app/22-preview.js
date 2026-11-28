@@ -96,6 +96,11 @@ const openDocPreview = (d) => {
   actions.appendChild(waBtn);
   // Convert buttons live inside the same bar (full-width row) so they're never
   // hidden behind the sticky action bar.
+  // Old documents keep their TAX column; offer the way onto category VAT.
+  if (d.id && !isCalcV2(d) && !cfg.hidePrices) {
+    actions.appendChild(el("button", { class: "btn btn-secondary keep-label convert-btn",
+      onclick: () => { closeModal(); editDoc(d, { offerSwitch: true }); } }, ic("receipt", "Switch to category VAT…")));
+  }
   const convertTargets = (cfg.convertsTo || []);
   if (d.id && convertTargets.length) {
     convertTargets.forEach(tt => {

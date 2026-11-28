@@ -10,7 +10,8 @@
  *
  * What it produces:
  *
- *   index.html               the app — one file, minus the two PDF libraries
+ *   index.html               the public landing page
+ *   app/index.html           the app — one file, minus the two PDF libraries
  *   lib/*.js                 those libraries, fetched only when someone exports
  *   <section>/index.html     the written guides, one real page each
  *   404.html                 custom not-found page
@@ -88,7 +89,7 @@ const homeSchema = () => JSON.stringify({
       "@type": "SoftwareApplication",
       "@id": absolute("") + "#app",
       name: site.siteName,
-      url: absolute(""),
+      url: absolute("app/"),
       applicationCategory: "BusinessApplication",
       operatingSystem: "Any browser. Installable on Android, iOS, Windows, macOS and Linux.",
       description: pages[0].description,
@@ -119,6 +120,27 @@ const homeSchema = () => JSON.stringify({
   ],
 }, null, 2);
 
+// The app's own page. The SoftwareApplication itself is described once, on the
+// home page; this only says where the app sits within the site.
+const appSchema = () => JSON.stringify({
+  "@context": "https://schema.org",
+  "@graph": [{
+    "@type": "WebPage",
+    "@id": absolute("app/") + "#page",
+    url: absolute("app/"),
+    name: "PI & PO Maker app",
+    inLanguage: "en",
+    isPartOf: { "@id": absolute("") + "#website" },
+    about: { "@id": absolute("") + "#app" },
+  }, {
+    "@type": "BreadcrumbList",
+    itemListElement: [
+      { "@type": "ListItem", position: 1, name: "Home", item: absolute("") },
+      { "@type": "ListItem", position: 2, name: "App", item: absolute("app/") },
+    ],
+  }],
+}, null, 2);
+
 const pageSchema = (page) => {
   const graph = [{
     "@type": "WebPage",
@@ -145,7 +167,11 @@ const pageSchema = (page) => {
 // written to lib/ and pulled in on demand, and here they are baked in instead.
 const buildApp = ({ inlineLibs = false } = {}) => {
   const parts = {
-    "schema": () => homeSchema(),
+    "schema": () => appSchema(),
+    // icon.svg inlined as the tab icon: no request, and it still shows when the
+    // app is opened from a file:// path with nothing beside it.
+    "favicon": () => "data:image/svg+xml," + encodeURIComponent(
+      fs.readFileSync(path.join(ROOT, "icon.svg"), "utf8").replace(/<title>[\s\S]*?<\/title>/, "").replace(/\s*\n\s*/g, " ").replace(/<!--[\s\S]*?-->/g, "").trim()),
     "styles.css": () => read("styles.css").trimEnd(),
     "vendor/qrcode.js": () => stripSourceMaps(read(path.join("vendor", "qrcode.js"))),
     "app/*": () => appCode(),
@@ -213,9 +239,13 @@ const contentPages = () => pages.filter((p) => !p.app);
 // keep working whatever the site is hosted under. 404.html is the exception:
 // it is served for a missing path at any depth, so nothing relative would
 // resolve and it has to use the absolute base.
-const rootFor = (page) => (page.absoluteRoot ? base : "../");
+const rootFor = (page) => (page.absoluteRoot ? base : page.home ? "./" : "../");
 
-const renderNav = (current, root) => contentPages()
+// The home page is reached through the brand link, so it is not repeated as a
+// nav item; the app gets its own button at the end of the nav instead.
+const navPages = () => contentPages().filter((p) => !p.home);
+
+const renderNav = (current, root) => navPages()
   .map((p) => {
     const href = root + p.slug;
     const currentAttr = p.slug === current ? ' aria-current="page"' : "";
@@ -224,7 +254,7 @@ const renderNav = (current, root) => contentPages()
   .join("\n    ");
 
 const renderCrumbs = (page, root) => {
-  if (page.noCrumbs) return "";
+  if (page.noCrumbs || page.home) return "";
   return `<nav class="crumbs" aria-label="Breadcrumb">
   <ol>
     <li><a href="${root}">Home</a></li>
@@ -233,16 +263,43 @@ const renderCrumbs = (page, root) => {
 </nav>`;
 };
 
-const renderFootNav = (root) => contentPages()
+const renderFootNav = (root) => navPages()
   .map((p) => `<li><a href="${root}${p.slug}">${p.nav}</a></li>`)
   .join("\n        ");
 
+// The 3D icons are drawn once, in the app's own source; the static pages get
+// the same markup at build time instead of a second copy of each drawing.
+const icons3d = (() => {
+  const vm = require("vm");
+  const ctx = {};
+  vm.createContext(ctx);
+  vm.runInContext(read(path.join("app", "09b-icons-3d.js")) + "\n;this.icon3dSVG = icon3dSVG;", ctx);
+  return ctx.icon3dSVG;
+})();
+const withIcons3d = (html) => html.replace(/\{\{icon3d:(\w+)(?::(\d+))?\}\}/g, (m, name, size) => {
+  const svg = icons3d(name, Number(size) || 56);
+  if (!svg) throw new Error("Unknown 3D icon in a page: " + m);
+  return svg;
+});
+
 const buildPage = (page) => {
   const root = rootFor(page);
-  const body = readSite(page.body).replace(/\{\{root\}\}/g, root);
+  const body = withIcons3d(readSite(page.body).replace(/\{\{root\}\}/g, root));
   const heading = page.h1
-    ? `<h1>${page.h1}</h1>\n<p class="lede">${page.lede}</p>\n\n`
+    ? (page.icon3d ? `<div class="page-icon3d">${icons3d(page.icon3d, 72)}</div>\n` : "")
+      + `<h1>${page.h1}</h1>\n<p class="lede">${page.lede}</p>\n\n`
     : "";
+  // Old links into the app were /bizdoc/#/customers and the like, and an
+  // installed copy may still open at the root. Send both on to /app/ before
+  // the landing page draws, so nobody's bookmark or home-screen icon breaks.
+  const headExtra = page.home ? `<script>
+(function () {
+  try {
+    var standalone = (window.matchMedia && matchMedia("(display-mode: standalone)").matches) || navigator.standalone;
+    if (location.hash.indexOf("#/") === 0 || standalone) location.replace("app/" + location.hash);
+  } catch (e) {}
+})();
+</script>` : "";
 
   const fields = {
     title: escapeAttr(page.title),
@@ -255,8 +312,11 @@ const buildPage = (page) => {
     robots: page.noindex
       ? '<meta name="robots" content="noindex, follow">'
       : '<meta name="robots" content="index, follow, max-image-preview:large">',
-    css: siteCSS(),
-    schema: page.schema || pageSchema(page),
+    // The landing page's extra styles ride along only on the landing page.
+    css: siteCSS() + (page.home ? "\n" + readSite("home.css").trimEnd() : ""),
+    headExtra,
+    bodyClass: page.home ? "home" : "guide",
+    schema: page.schema || (page.home ? homeSchema() : pageSchema(page)),
     nav: renderNav(page.slug, root),
     crumbs: renderCrumbs(page, root),
     footNav: renderFootNav(root),
@@ -298,7 +358,7 @@ const sitemap = () => {
     "  <url>",
     `    <loc>${absolute(p.slug)}</loc>`,
     `    <lastmod>${day}</lastmod>`,
-    `    <priority>${p.app ? "1.0" : "0.8"}</priority>`,
+    `    <priority>${p.home ? "1.0" : p.app ? "0.9" : "0.8"}</priority>`,
     "  </url>",
   ].join("\n")).join("\n");
   return `<?xml version="1.0" encoding="UTF-8"?>
@@ -336,8 +396,9 @@ to one country.
 
 ## Pages
 
-${contentPages().map((p) => `- [${p.nav}](${absolute(p.slug)}): ${p.description}`).join("\n")}
-- [The app itself](${absolute("")}): the tool, which is what the site is for.
+- [Home](${absolute("")}): what PI & PO Maker is and what it does.
+${navPages().map((p) => `- [${p.nav}](${absolute(p.slug)}): ${p.description}`).join("\n")}
+- [The app itself](${absolute("app/")}): the tool, which is what the site is for.
 
 ## What it does
 
@@ -358,7 +419,9 @@ ${contentPages().map((p) => `- [${p.nav}](${absolute(p.slug)}): ${p.description}
 
 ## Privacy
 
-There is no backend. No analytics, no cookies, no tracking, no account. The two
+There is no backend. No cookies, no tracking, no account, and nothing is sent to
+any server. The app keeps a small usage log in the same browser storage (action
+names and counts, never document contents) for its own /admin page. The two
 things that can leave the device are a Google Drive backup and a WhatsApp share,
 both only when the user starts them. See ${absolute("privacy/")}.
 
@@ -372,7 +435,7 @@ Source: https://github.com/shresthadeep77-wq/bizdoc
 
 const outputs = () => {
   const files = {
-    "index.html": buildApp(),
+    "app/index.html": buildApp(),
     "404.html": notFoundPage(),
     "sitemap.xml": sitemap(),
     "robots.txt": robots(),
@@ -428,7 +491,7 @@ Object.keys(files).forEach((rel) => {
 
 const kb = (rel) => (Buffer.byteLength(files[rel]) / 1024).toFixed(0) + " KB";
 console.log(`built ${Object.keys(files).length} files (${(total / 1024).toFixed(0)} KB total)`);
-console.log(`  ${"index.html".padEnd(22)}${kb("index.html")}   loaded every visit`);
+console.log(`  ${"app/index.html".padEnd(22)}${kb("app/index.html")}   the app, loaded every visit`);
 console.log(`  ${"lib/".padEnd(22)}${((Buffer.byteLength(files["lib/jspdf.js"]) + Buffer.byteLength(files["lib/html2canvas.js"])) / 1024).toFixed(0)} KB   only when exporting`);
 contentPages().forEach((p) => console.log(`  ${p.file.padEnd(22)}${kb(p.file)}`));
 console.log(`  ${"admin/index.html".padEnd(22)}${kb("admin/index.html")}   private, noindex`);

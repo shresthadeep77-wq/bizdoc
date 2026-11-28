@@ -99,6 +99,8 @@ h1 {
   font-size: clamp(28px, 5vw, 42px); line-height: 1.16; letter-spacing: -.02em;
   color: var(--text); margin: 14px 0 0; font-weight: 700; max-width: 26ch;
 }
+.page-icon3d { margin: 18px 0 -6px; }
+.page-icon3d svg { display: block; }
 .lede { font-size: clamp(17px, 2.4vw, 20px); color: var(--muted); margin-top: 16px; max-width: 62ch; }
 h2 { font-size: 22px; margin: 44px 0 12px; letter-spacing: -.01em; color: var(--text); }
 h3 { font-size: 16px; margin: 0 0 6px; color: var(--primary); }
@@ -152,8 +154,16 @@ tbody th { font-weight: 700; color: var(--text); }
 }
 
 @media (max-width: 560px) {
-  .site-head { padding-bottom: 4px; }
-  .site-nav { margin-left: 0; }
+  .site-head { padding-bottom: 4px; gap: 10px; }
+  /* One swipeable row instead of two rows of pills pushing the page down. */
+  .site-nav {
+    margin: 0 -24px; padding: 4px 24px 8px; width: calc(100% + 48px);
+    flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch;
+  }
+  .site-nav::-webkit-scrollbar { display: none; }
+  .site-nav a { white-space: nowrap; flex: none; }
+  /* The app button stays in the header row itself, always visible. */
+  .site-nav .nav-app { order: -1; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition-duration: .001ms !important; scroll-behavior: auto !important; }
@@ -175,6 +185,13 @@ tbody th { font-weight: 700; color: var(--text); }
 .notfound ul { display: inline-block; text-align: left; margin-top: 8px; }
 /* The page is centred, but a paragraph of prose inside it should not be. */
 .notfound .note { text-align: left; max-width: 62ch; margin-left: auto; margin-right: auto; }
+
+/* "Open the app" — the one action every page offers, at the end of the nav. */
+.site-nav .nav-app {
+  background: var(--primary); color: #fff; box-shadow: var(--shadow-sm);
+  margin-left: 6px;
+}
+.site-nav .nav-app:hover { background: var(--primary-dark); color: #fff; }
 </style>
 <script type="application/ld+json">
 {
@@ -212,13 +229,14 @@ tbody th { font-weight: 700; color: var(--text); }
   ]
 }
 </script>
+
 </head>
-<body>
+<body class="guide">
 <a class="skip-link" href="#main">Skip to main content</a>
 
 <header class="site-head">
   <a class="site-brand" href="../" aria-label="PI &amp; PO Maker home">
-    <img src="../assets/icon-192.png" width="34" height="34" alt="" decoding="async">
+    <img src="../icon.svg" width="34" height="34" alt="" decoding="async">
     <span>PI &amp; PO Maker</span>
   </a>
   <nav class="site-nav" aria-label="Main">
@@ -227,6 +245,7 @@ tbody th { font-weight: 700; color: var(--text); }
     <a href="../products/">Products</a>
     <a href="../offline/">Offline & install</a>
     <a href="../privacy/">Privacy</a>
+    <a class="nav-app" href="../app/">Open the app</a>
   </nav>
 </header>
 
@@ -238,11 +257,26 @@ tbody th { font-weight: 700; color: var(--text); }
 </nav>
 
 <main id="main" class="site-main">
+<div class="page-icon3d"><svg class="ico3d" width="72" height="72" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><defs>
+<linearGradient id="i3d12-nv" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4a8ccc"/><stop offset="1" stop-color="#173f66"/></linearGradient>
+<linearGradient id="i3d12-nvl" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#9cc3ea"/><stop offset="1" stop-color="#5b8dc0"/></linearGradient>
+<linearGradient id="i3d12-pp" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#dbe6f2"/></linearGradient>
+<linearGradient id="i3d12-ed" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#a9bfd6"/><stop offset="1" stop-color="#6f8daf"/></linearGradient>
+<linearGradient id="i3d12-gl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".75"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+<radialGradient id="i3d12-sh"><stop offset="0" stop-color="#173f66" stop-opacity=".32"/><stop offset="1" stop-color="#173f66" stop-opacity="0"/></radialGradient>
+</defs><ellipse cx="32" cy="58" rx="20" ry="4.5" fill="url(#i3d12-sh)"/><path d="M18 6H37L47 16V49Q47 52 44 52H18Q15 52 15 49V9Q15 6 18 6Z" transform="translate(2.6 2.6)" fill="url(#i3d12-ed)"/>
+<path d="M18 6H37L47 16V49Q47 52 44 52H18Q15 52 15 49V9Q15 6 18 6Z" fill="url(#i3d12-pp)"/>
+<path d="M37 6V13Q37 16 40 16H47Z" fill="url(#i3d12-nvl)"/>
+<rect x="20" y="15" width="11" height="4" rx="2" fill="url(#i3d12-nv)"/>
+<rect x="20" y="24" width="20" height="3" rx="1.5" fill="#c3d4e7"/>
+<rect x="20" y="30" width="23" height="3" rx="1.5" fill="#c3d4e7"/>
+<rect x="20" y="36" width="16" height="3" rx="1.5" fill="#c3d4e7"/>
+<rect x="16.5" y="9" width="2.2" height="38" rx="1.1" fill="url(#i3d12-gl)"/></svg></div>
 <h1>Proforma invoices, purchase orders and quotations</h1>
 <p class="lede">One product list, five document types, and a paginated A4 layout that looks the same on screen, in the PDF and on paper.</p>
 
 <div class="cta">
-  <a class="btn btn-primary" href="../#/documents">Open the documents tab</a>
+  <a class="btn btn-primary" href="../app/#/documents">Open the documents tab</a>
   <a class="btn btn-secondary" href="../products/">See the product catalogue</a>
 </div>
 
@@ -323,7 +357,7 @@ from.</p>
     <div>
       <h2>PI &amp; PO Maker</h2>
       <p>A free, offline document tool for small businesses. No account, no server, no subscription.</p>
-      <a class="btn btn-primary" href="../">Open the app</a>
+      <a class="btn btn-primary" href="../app/">Open the app</a>
     </div>
     <div>
       <h2>Sections</h2>

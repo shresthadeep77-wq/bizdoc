@@ -11,7 +11,9 @@ const exportBackup = async () => {
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url; a.download = filename;
-  a.click(); URL.revokeObjectURL(url);
+  a.click();
+  // Revoking straight away can cancel the download before it starts (Firefox).
+  setTimeout(() => URL.revokeObjectURL(url), 30000);
   toast("Backup downloaded");
 };
 

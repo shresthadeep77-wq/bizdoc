@@ -99,6 +99,8 @@ h1 {
   font-size: clamp(28px, 5vw, 42px); line-height: 1.16; letter-spacing: -.02em;
   color: var(--text); margin: 14px 0 0; font-weight: 700; max-width: 26ch;
 }
+.page-icon3d { margin: 18px 0 -6px; }
+.page-icon3d svg { display: block; }
 .lede { font-size: clamp(17px, 2.4vw, 20px); color: var(--muted); margin-top: 16px; max-width: 62ch; }
 h2 { font-size: 22px; margin: 44px 0 12px; letter-spacing: -.01em; color: var(--text); }
 h3 { font-size: 16px; margin: 0 0 6px; color: var(--primary); }
@@ -152,8 +154,16 @@ tbody th { font-weight: 700; color: var(--text); }
 }
 
 @media (max-width: 560px) {
-  .site-head { padding-bottom: 4px; }
-  .site-nav { margin-left: 0; }
+  .site-head { padding-bottom: 4px; gap: 10px; }
+  /* One swipeable row instead of two rows of pills pushing the page down. */
+  .site-nav {
+    margin: 0 -24px; padding: 4px 24px 8px; width: calc(100% + 48px);
+    flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch;
+  }
+  .site-nav::-webkit-scrollbar { display: none; }
+  .site-nav a { white-space: nowrap; flex: none; }
+  /* The app button stays in the header row itself, always visible. */
+  .site-nav .nav-app { order: -1; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition-duration: .001ms !important; scroll-behavior: auto !important; }
@@ -175,6 +185,13 @@ tbody th { font-weight: 700; color: var(--text); }
 .notfound ul { display: inline-block; text-align: left; margin-top: 8px; }
 /* The page is centred, but a paragraph of prose inside it should not be. */
 .notfound .note { text-align: left; max-width: 62ch; margin-left: auto; margin-right: auto; }
+
+/* "Open the app" — the one action every page offers, at the end of the nav. */
+.site-nav .nav-app {
+  background: var(--primary); color: #fff; box-shadow: var(--shadow-sm);
+  margin-left: 6px;
+}
+.site-nav .nav-app:hover { background: var(--primary-dark); color: #fff; }
 </style>
 <script type="application/ld+json">
 {
@@ -212,13 +229,14 @@ tbody th { font-weight: 700; color: var(--text); }
   ]
 }
 </script>
+
 </head>
-<body>
+<body class="guide">
 <a class="skip-link" href="#main">Skip to main content</a>
 
 <header class="site-head">
   <a class="site-brand" href="../" aria-label="PI &amp; PO Maker home">
-    <img src="../assets/icon-192.png" width="34" height="34" alt="" decoding="async">
+    <img src="../icon.svg" width="34" height="34" alt="" decoding="async">
     <span>PI &amp; PO Maker</span>
   </a>
   <nav class="site-nav" aria-label="Main">
@@ -227,6 +245,7 @@ tbody th { font-weight: 700; color: var(--text); }
     <a href="../products/">Products</a>
     <a href="../offline/">Offline & install</a>
     <a href="../privacy/" aria-current="page">Privacy</a>
+    <a class="nav-app" href="../app/">Open the app</a>
   </nav>
 </header>
 
@@ -238,6 +257,16 @@ tbody th { font-weight: 700; color: var(--text); }
 </nav>
 
 <main id="main" class="site-main">
+<div class="page-icon3d"><svg class="ico3d" width="72" height="72" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><defs>
+<linearGradient id="i3d16-am" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffe08a"/><stop offset="1" stop-color="#e0901a"/></linearGradient>
+<linearGradient id="i3d16-mt" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#eef2f6"/><stop offset="1" stop-color="#8e9bab"/></linearGradient>
+<linearGradient id="i3d16-gl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".75"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+<radialGradient id="i3d16-sh"><stop offset="0" stop-color="#173f66" stop-opacity=".32"/><stop offset="1" stop-color="#173f66" stop-opacity="0"/></radialGradient>
+</defs><ellipse cx="32" cy="58" rx="18" ry="4.5" fill="url(#i3d16-sh)"/><path d="M21 28v-7a11 11 0 0122 0v7" fill="none" stroke="url(#i3d16-mt)" stroke-width="6" stroke-linecap="round"/>
+<rect x="13" y="27" width="38" height="28" rx="6" transform="translate(2.4 2.4)" fill="#7a4704" opacity=".45"/>
+<rect x="13" y="27" width="38" height="28" rx="6" fill="url(#i3d16-am)"/>
+<rect x="16" y="29.5" width="32" height="6" rx="3" fill="url(#i3d16-gl)"/>
+<circle cx="32" cy="40" r="4" fill="#7a4704"/><rect x="30.4" y="41" width="3.2" height="8" rx="1.6" fill="#7a4704"/></svg></div>
 <h1>Your data never leaves your browser</h1>
 <p class="lede">No account, no server, no analytics, no cookies. What you type stays on the device you typed it on.</p>
 
@@ -329,7 +358,7 @@ it, the usage log included. There is no copy anywhere else to ask us to delete, 
     <div>
       <h2>PI &amp; PO Maker</h2>
       <p>A free, offline document tool for small businesses. No account, no server, no subscription.</p>
-      <a class="btn btn-primary" href="../">Open the app</a>
+      <a class="btn btn-primary" href="../app/">Open the app</a>
     </div>
     <div>
       <h2>Sections</h2>

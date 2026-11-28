@@ -69,8 +69,45 @@ const checkboxField = (label, key, obj, onChange) => {
   return f;
 };
 
+// Logo, signature and stamp are stored inside the saved data (localStorage,
+// about 5 MB for everything). A phone photo straight off the camera is several
+// MB on its own and made every later save fail, so images are scaled down to
+// what an A4 page can actually print before they are kept. Transparent formats
+// stay PNG so a stamp keeps its see-through background.
+const readImageForPrint = (file, maxPx = 900) => new Promise((resolve, reject) => {
+  const r = new FileReader();
+  r.onerror = () => reject(r.error || new Error("Couldn't read that file"));
+  r.onload = () => {
+    const src = r.result;
+    if (file.type === "image/svg+xml") { resolve(src); return; }
+    const img = new Image();
+    img.onerror = () => reject(new Error("That file isn't an image this browser can open"));
+    img.onload = () => {
+      const scale = Math.min(1, maxPx / Math.max(img.naturalWidth || 1, img.naturalHeight || 1));
+      const keepAlpha = /png|gif|webp/i.test(file.type);
+      if (scale === 1 && src.length < 400 * 1024) { resolve(src); return; }
+      const c = document.createElement("canvas");
+      c.width = Math.max(1, Math.round(img.naturalWidth * scale));
+      c.height = Math.max(1, Math.round(img.naturalHeight * scale));
+      const ctx = c.getContext("2d");
+      if (!keepAlpha) { ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, c.width, c.height); }
+      ctx.drawImage(img, 0, 0, c.width, c.height);
+      resolve(keepAlpha ? c.toDataURL("image/png") : c.toDataURL("image/jpeg", 0.88));
+    };
+    img.src = src;
+  };
+  r.readAsDataURL(file);
+});
+const pickImage = (e, apply) => {
+  const f = e.target.files[0]; if (!f) return;
+  readImageForPrint(f).then(apply).catch((err) => toast(err.message || "Couldn't use that image", "err"));
+};
+
 const renderBusinessForm = (existing, onSave) => {
-  const data = existing ? { ...existing } : {
+  // A deep copy: banks, units and terms presets are arrays of objects, and a
+  // shallow copy let edits to them reach the saved business even when the user
+  // closed Settings without saving.
+  const data = existing ? JSON.parse(JSON.stringify(existing)) : {
     name: "", address1: "", address2: "", phone: "", pan: "", website: "", email: "",
     signatory: "", logo: "", signature: "", stamp: "",
     piFormat: "{YYYY}{####}", poFormat: "PO-{YYYY}-{####}", qtFormat: "QT-{YYYY}-{####}",
@@ -114,8 +151,7 @@ const renderBusinessForm = (existing, onSave) => {
   const logoField = el("div", { class: "field" });
   logoField.appendChild(el("label", {}, "Logo (image)"));
   const logoInp = el("input", { type: "file", accept: "image/*", onchange: (e) => {
-    const f = e.target.files[0]; if (!f) return;
-    const r = new FileReader(); r.onload = () => { data.logo = r.result; logoPrev.src = r.result; logoPrev.style.display = "block"; }; r.readAsDataURL(f);
+    pickImage(e, (url) => { data.logo = url; logoPrev.src = url; logoPrev.style.display = "block"; });
   }});
   const logoPrev = el("img", { alt: "Preview of the business logo that prints on your documents", style: { maxHeight: "60px", marginTop: "6px", display: data.logo ? "block" : "none" }, src: data.logo || "" });
   logoField.appendChild(logoInp);
@@ -126,8 +162,7 @@ const renderBusinessForm = (existing, onSave) => {
   const sigField = el("div", { class: "field" });
   sigField.appendChild(el("label", {}, "Signature (image, optional)"));
   const sigInp = el("input", { type: "file", accept: "image/*", onchange: (e) => {
-    const f = e.target.files[0]; if (!f) return;
-    const r = new FileReader(); r.onload = () => { data.signature = r.result; sigPrev.src = r.result; sigPrev.style.display = "block"; }; r.readAsDataURL(f);
+    pickImage(e, (url) => { data.signature = url; sigPrev.src = url; sigPrev.style.display = "block"; });
   }});
   const sigPrev = el("img", { alt: "Preview of the authorised signature that prints on your documents", style: { maxHeight: "50px", marginTop: "6px", display: data.signature ? "block" : "none" }, src: data.signature || "" });
   sigField.appendChild(sigInp);
@@ -139,8 +174,7 @@ const renderBusinessForm = (existing, onSave) => {
   stampField.appendChild(el("label", {}, "Official stamp / seal (image, optional)"));
   stampField.appendChild(el("div", { style: { fontSize: "11px", color: "var(--muted)", marginBottom: "6px" } }, "A transparent PNG works best — it prints near the signature on documents."));
   const stampInp = el("input", { type: "file", accept: "image/*", onchange: (e) => {
-    const f = e.target.files[0]; if (!f) return;
-    const r = new FileReader(); r.onload = () => { data.stamp = r.result; stampPrev.src = r.result; stampPrev.style.display = "block"; stampClear.style.display = "inline-flex"; }; r.readAsDataURL(f);
+    pickImage(e, (url) => { data.stamp = url; stampPrev.src = url; stampPrev.style.display = "block"; stampClear.style.display = "inline-flex"; });
   }});
   const stampPrev = el("img", { alt: "Preview of the official stamp or seal that prints on your documents", style: { maxHeight: "70px", marginTop: "6px", display: data.stamp ? "block" : "none" }, src: data.stamp || "" });
   const stampClear = el("button", { class: "btn btn-secondary", type: "button", style: { marginTop: "6px", display: data.stamp ? "inline-flex" : "none" }, onclick: () => { data.stamp = ""; stampPrev.src = ""; stampPrev.style.display = "none"; stampClear.style.display = "none"; stampInp.value = ""; } }, "Remove stamp");
@@ -249,13 +283,13 @@ const renderBusinessForm = (existing, onSave) => {
         if (!isDefault) { data.terms = p.text; termsTa.value = p.text; }
         drawNamed();
         toast(isDefault ? "Default cleared" : `"${p.name}" is now the default`);
-      } }, isDefault ? "⭐" : "☆"));
-      actions.appendChild(el("button", { class: "btn-icon", type: "button", title: "Apply", onclick: () => { data.terms = p.text; termsTa.value = p.text; toast(`Applied "${p.name}"`); } }, "\u2705"));
+      } }, isDefault ? ic("starFilled") : ic("star")));
+      actions.appendChild(el("button", { class: "btn-icon", type: "button", title: "Apply", onclick: () => { data.terms = p.text; termsTa.value = p.text; toast(`Applied "${p.name}"`); } }, ic("checkCircle")));
       actions.appendChild(el("button", { class: "btn-icon danger", type: "button", title: "Delete preset", onclick: () => {
         if (data.defaultTermsPresetId === p.id) data.defaultTermsPresetId = "";
         data.termsPresets.splice(i, 1);
         drawNamed();
-      } }, "🗑️"));
+      } }, ic("trash")));
       row.appendChild(actions);
       namedList.appendChild(row);
     });
@@ -273,7 +307,7 @@ const renderBusinessForm = (existing, onSave) => {
     nameInp.value = "";
     drawNamed();
     toast("Preset saved");
-  } }, "\u{1F4BE} Save as preset"));
+  } }, ic("save", "Save as preset")));
   namedBox.appendChild(saveRow);
   termsBox.appendChild(namedBox);
   wrap.appendChild(termsBox);
@@ -321,7 +355,7 @@ const renderBusinessForm = (existing, onSave) => {
           } else {
             confirmDelete();
           }
-        }}, "\u{1F5D1}");
+        }}, ic("trash"));
         row.appendChild(up); row.appendChild(down); row.appendChild(del);
         list.appendChild(row);
       });
@@ -330,7 +364,7 @@ const renderBusinessForm = (existing, onSave) => {
     listBox.appendChild(list);
     // Add new unit
     const addBox = el("div", { style: { display: "flex", gap: "6px", marginTop: "10px" } });
-    const newInp = el("input", { placeholder: "e.g. carton, bag, pallet", style: { flex: "1" } });
+    const newInp = el("input", { "aria-label": "New unit name", placeholder: "e.g. carton, bag, pallet", style: { flex: "1" } });
     const addBtn = el("button", { class: "btn btn-secondary", onclick: () => {
       const v = newInp.value.trim();
       if (!v) { toast("Type a unit name first", "err"); return; }
@@ -393,8 +427,8 @@ const renderBusinessForm = (existing, onSave) => {
         info.appendChild(el("div", { class: "sub" }, [maskAcct(b.accountNumber), b.accountName].filter(Boolean).join(" • ") || "Tap to edit"));
         row.appendChild(info);
         const actions = el("div", { class: "actions" });
-        actions.appendChild(el("button", { class: "btn-icon", type: "button", title: "Edit", onclick: () => { expandedId = b.id; renderBanksList(); } }, "✏️"));
-        actions.appendChild(el("button", { class: "btn-icon danger", type: "button", title: "Remove", onclick: () => { data.banks.splice(idx, 1); renderBanksList(); } }, "🗑️"));
+        actions.appendChild(el("button", { class: "btn-icon", type: "button", title: "Edit", onclick: () => { expandedId = b.id; renderBanksList(); } }, ic("edit")));
+        actions.appendChild(el("button", { class: "btn-icon danger", type: "button", title: "Remove", onclick: () => { data.banks.splice(idx, 1); renderBanksList(); } }, ic("trash")));
         row.appendChild(actions);
         banksList.appendChild(row);
         return;
@@ -406,7 +440,7 @@ const renderBusinessForm = (existing, onSave) => {
       if (isBankFilled(b)) {
         hdrActions.appendChild(el("button", { class: "btn-icon", type: "button", title: "Collapse", onclick: () => { expandedId = null; renderBanksList(); } }, "✓ Done"));
       }
-      hdrActions.appendChild(el("button", { class: "btn-icon danger", type: "button", title: "Remove", onclick: () => { data.banks.splice(idx, 1); renderBanksList(); } }, "🗑️"));
+      hdrActions.appendChild(el("button", { class: "btn-icon danger", type: "button", title: "Remove", onclick: () => { data.banks.splice(idx, 1); renderBanksList(); } }, ic("trash")));
       hdr.appendChild(hdrActions);
       card.appendChild(hdr);
       const bankNameField = inputField("Bank Name", "bankName", b);
@@ -530,12 +564,12 @@ const renderBusinessForm = (existing, onSave) => {
 };
 
 const BIZ_SECTIONS = [
-  { key: "identity",    icon: "\u{1F3E2}",        title: "Business identity", desc: "Name, address, phone, PAN, short code" },
-  { key: "branding",    icon: "\u{1F5BC}\uFE0F", title: "Logo & signature",  desc: "Images printed on your documents" },
-  { key: "numbering",   icon: "\u{1F522}",        title: "Numbering & tax",   desc: "Currency, tax rate, number formats" },
-  { key: "terms",       icon: "\u{1F4C4}",        title: "Terms of sale",     desc: "Default terms printed on documents" },
-  { key: "banks",       icon: "\u{1F3E6}",        title: "Bank accounts",     desc: "Accounts and payment QR codes" },
-  { key: "docdefaults", icon: "\u2699\uFE0F",      title: "Document defaults", desc: "Validity periods, ship note, save folder" },
+  { key: "identity",    icon: "building",  title: "Business identity", desc: "Name, address, phone, PAN, short code" },
+  { key: "branding",    icon: "image",     title: "Logo & signature",  desc: "Images printed on your documents" },
+  { key: "numbering",   icon: "hash",      title: "Numbering & tax",   desc: "Currency, tax rate, number formats" },
+  { key: "terms",       icon: "doc",       title: "Terms of sale",     desc: "Default terms printed on documents" },
+  { key: "banks",       icon: "bank",      title: "Bank accounts",     desc: "Accounts and payment QR codes" },
+  { key: "docdefaults", icon: "settings",  title: "Document defaults", desc: "Validity periods, ship note, save folder" },
 ];
 
 // Full Settings popup — sidebar of every settings section on the left,
@@ -543,8 +577,8 @@ const BIZ_SECTIONS = [
 const SETTINGS_NAV = [
   { group: "Business", items: BIZ_SECTIONS },
   { group: "This device", items: [
-    { key: "savefolder", icon: "\u{1F4C1}", title: "Save location", desc: "Where PDFs and backups land" },
-    { key: "data",       icon: "\u{1F4BE}", title: "Data & backup", desc: "CSV export, JSON backup, delete business" },
+    { key: "savefolder", icon: "folder", title: "Save location", desc: "Where PDFs and backups land" },
+    { key: "data",       icon: "save",   title: "Data & backup", desc: "CSV export, JSON backup, delete business" },
   ]},
 ];
 
@@ -586,7 +620,7 @@ const openSettingsModal = () => {
           }
         }
       });
-      btn.appendChild(el("span", { class: "settings-side-icon" }, it.icon));
+      btn.appendChild(el("span", { class: "settings-side-icon" }, svgIcon(it.icon)));
       const t = el("div", { style: { flex: "1", minWidth: "0", textAlign: "left" } });
       t.appendChild(el("div", { class: "settings-side-title" }, it.title));
       t.appendChild(el("div", { class: "settings-side-sub" }, it.desc));
@@ -628,7 +662,10 @@ const openSettingsModal = () => {
   bar.appendChild(el("button", { class: "btn btn-secondary", onclick: () => attemptClose() }, "Close"));
   bar.appendChild(el("button", { class: "btn btn-primary", onclick: () => {
     if (!String(data.name || "").trim()) { toast("Business name required", "err"); return; }
-    Object.assign(biz, data);
+    // The save folder is set and cleared live from its own section, so the copy
+    // taken when Settings opened is stale for it — never write it back.
+    const { saveFolderDisplayName, ...changes } = data;
+    Object.assign(biz, changes);
     saveDB(); closeModal(); render();
     toast("Settings saved");
   } }, "Save changes"));
@@ -645,16 +682,16 @@ const renderSettingsSaveFolder = (biz) => {
     if (biz.saveFolderDisplayName) {
       const row = el("div", { class: "list-item" });
       const info = el("div", { class: "info" });
-      info.appendChild(el("div", { class: "name" }, "\u{1F4C1} " + biz.saveFolderDisplayName));
+      info.appendChild(el("div", { class: "name" }, ic("folder", biz.saveFolderDisplayName)));
       info.appendChild(el("div", { class: "sub" }, "All downloads for this business go here"));
       row.appendChild(info);
       const actions = el("div", { class: "actions" });
-      actions.appendChild(el("button", { class: "btn-icon", title: "Change folder", onclick: chooseSaveFolder }, "\u{1F504}"));
-      actions.appendChild(el("button", { class: "btn-icon danger", title: "Stop using this folder", onclick: clearSaveFolder }, "\u2716"));
+      actions.appendChild(el("button", { class: "btn-icon", title: "Change folder", onclick: chooseSaveFolder }, ic("refresh")));
+      actions.appendChild(el("button", { class: "btn-icon danger", title: "Stop using this folder", onclick: clearSaveFolder }, ic("x")));
       row.appendChild(actions);
       sf.appendChild(row);
     } else {
-      sf.appendChild(el("button", { class: "btn btn-primary btn-full", onclick: chooseSaveFolder }, "\u{1F4C1} Choose or create a folder"));
+      sf.appendChild(el("button", { class: "btn btn-primary btn-full", onclick: chooseSaveFolder }, ic("folder", "Choose or create a folder")));
     }
   } else {
     sf.appendChild(el("div", { style: { fontSize: "12.5px", color: "var(--muted)" } },
@@ -667,26 +704,26 @@ const renderSettingsData = (biz) => {
   const dc = el("div");
   dc.appendChild(el("div", { style: { fontSize: "12px", fontWeight: 600, color: "var(--muted)", margin: "2px 0 6px" } }, "Spreadsheets (CSV)"));
   const csvGrid = el("div", { style: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: "6px", marginBottom: "10px" } });
-  csvGrid.appendChild(el("button", { class: "btn btn-secondary", style: { fontSize: "12px" }, onclick: exportProductsCSV }, "\u{1F4E4} Export products"));
-  csvGrid.appendChild(el("button", { class: "btn btn-secondary", style: { fontSize: "12px" }, onclick: () => importCSV("products") }, "\u{1F4E5} Import products"));
-  csvGrid.appendChild(el("button", { class: "btn btn-secondary", style: { fontSize: "12px" }, onclick: exportCustomersCSV }, "\u{1F4E4} Export customers"));
-  csvGrid.appendChild(el("button", { class: "btn btn-secondary", style: { fontSize: "12px" }, onclick: () => importCSV("customers") }, "\u{1F4E5} Import customers"));
-  csvGrid.appendChild(el("button", { class: "btn btn-secondary", style: { fontSize: "12px" }, onclick: exportDocumentsCSV }, "\u{1F4E4} Export documents"));
+  csvGrid.appendChild(el("button", { class: "btn btn-secondary", style: { fontSize: "12px" }, onclick: exportProductsCSV }, ic("download", "Export products")));
+  csvGrid.appendChild(el("button", { class: "btn btn-secondary", style: { fontSize: "12px" }, onclick: () => importCSV("products") }, ic("upload", "Import products")));
+  csvGrid.appendChild(el("button", { class: "btn btn-secondary", style: { fontSize: "12px" }, onclick: exportCustomersCSV }, ic("download", "Export customers")));
+  csvGrid.appendChild(el("button", { class: "btn btn-secondary", style: { fontSize: "12px" }, onclick: () => importCSV("customers") }, ic("upload", "Import customers")));
+  csvGrid.appendChild(el("button", { class: "btn btn-secondary", style: { fontSize: "12px" }, onclick: exportDocumentsCSV }, ic("download", "Export documents")));
   csvGrid.appendChild(el("button", { class: "btn btn-secondary", style: { fontSize: "12px" }, onclick: () => {
     const w = el("div");
     w.appendChild(el("div", { style: { fontSize: "12.5px", marginBottom: "10px" } }, "Blank CSV files with the right column headers — fill them in Excel, then import."));
     w.appendChild(el("button", { class: "btn btn-secondary btn-full", style: { marginBottom: "6px" }, onclick: () => { downloadTemplate("products"); closeModal(); } }, "Products template"));
     w.appendChild(el("button", { class: "btn btn-secondary btn-full", onclick: () => { downloadTemplate("customers"); closeModal(); } }, "Customers template"));
     openModal("CSV templates", w);
-  }}, "\u{1F4C4} Templates"));
+  }}, ic("doc", "Templates")));
   dc.appendChild(csvGrid);
   dc.appendChild(el("div", { style: { fontSize: "12px", fontWeight: 600, color: "var(--muted)", margin: "10px 0 6px" } }, "Full backup"));
-  dc.appendChild(el("button", { class: "btn btn-secondary btn-full", style: { marginBottom: "8px" }, onclick: exportBackup }, "\u{1F4E5} Export backup (JSON)"));
-  dc.appendChild(el("button", { class: "btn btn-secondary btn-full", style: { marginBottom: "8px" }, onclick: importBackup }, "\u{1F4E4} Import backup (JSON)"));
-  dc.appendChild(el("button", { class: "btn btn-secondary btn-full", style: { marginBottom: "16px" }, onclick: openDeviceRestoreModal }, "↩️ Data saved on this device"));
+  dc.appendChild(el("button", { class: "btn btn-secondary btn-full", style: { marginBottom: "8px" }, onclick: exportBackup }, ic("download", "Export backup (JSON)")));
+  dc.appendChild(el("button", { class: "btn btn-secondary btn-full", style: { marginBottom: "8px" }, onclick: importBackup }, ic("upload", "Import backup (JSON)")));
+  dc.appendChild(el("button", { class: "btn btn-secondary btn-full", style: { marginBottom: "16px" }, onclick: openDeviceRestoreModal }, ic("undo", "Data saved on this device")));
   dc.appendChild(el("div", { style: { fontSize: "12px", fontWeight: 600, color: "var(--muted)", margin: "10px 0 6px" } }, "Google Drive"));
-  dc.appendChild(el("button", { class: "btn btn-secondary btn-full", style: { marginBottom: "8px" }, onclick: (e) => gdriveBackup(e.currentTarget) }, "\u2601\uFE0F Back up to Google Drive"));
-  dc.appendChild(el("button", { class: "btn btn-secondary btn-full", style: { marginBottom: "16px" }, onclick: (e) => gdriveRestore(e.currentTarget) }, "\u2601\uFE0F Restore from Google Drive"));
+  dc.appendChild(el("button", { class: "btn btn-secondary btn-full", style: { marginBottom: "8px" }, onclick: (e) => gdriveBackup(e.currentTarget) }, ic("cloud", "Back up to Google Drive")));
+  dc.appendChild(el("button", { class: "btn btn-secondary btn-full", style: { marginBottom: "16px" }, onclick: (e) => gdriveRestore(e.currentTarget) }, ic("cloud", "Restore from Google Drive")));
   dc.appendChild(el("div", { style: { fontSize: "12px", fontWeight: 600, color: "var(--danger, #dc2626)", margin: "10px 0 6px" } }, "Danger zone"));
   dc.appendChild(el("button", { class: "btn btn-danger btn-full", onclick: () => {
     confirmModal(
@@ -703,6 +740,6 @@ const renderSettingsData = (biz) => {
       },
       { title: "Delete this business?", confirmLabel: "Delete everything", typeToConfirm: biz.name }
     );
-  }}, "\u{1F5D1}\uFE0F Delete this business"));
+  }}, ic("trash", "Delete this business")));
   return dc;
 };

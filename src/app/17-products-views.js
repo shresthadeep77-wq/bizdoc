@@ -63,7 +63,7 @@ const renderUnitsManager = () => {
         }}, "\u2039"));
       }
       // Tap the label to rename inline.
-      const label = el("span", { class: "unit-chip-label", title: "Tap to rename", onclick: () => {
+      const label = el("span", { class: "unit-chip-label", title: "Tap to rename", role: "button", tabindex: "0", onkeydown: (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.currentTarget.click(); } }, onclick: () => {
         const inp = el("input", { value: u, class: "unit-chip-edit" });
         const commit = () => {
           const v = inp.value.trim();
@@ -83,7 +83,7 @@ const renderUnitsManager = () => {
           saveDB(); drawList();
         }}, "\u203A"));
       }
-      chip.appendChild(el("button", { class: "unit-chip-x", type: "button", title: "Delete unit", onclick: () => {
+      chip.appendChild(el("button", { class: "unit-chip-x", type: "button", title: "Delete unit", "aria-label": `Delete unit ${u}`, onclick: () => {
         const used = bizProducts().some(p => p.unit === u || p.packUnit === u);
         const confirmDelete = () => {
           biz.units.splice(i, 1);
@@ -106,7 +106,7 @@ const renderUnitsManager = () => {
   drawList();
   listBox.appendChild(list);
   const addBox = el("div", { style: { display: "flex", gap: "6px", marginTop: "10px" } });
-  const newInp = el("input", { placeholder: "e.g. carton, bag, pallet", style: { flex: "1" } });
+  const newInp = el("input", { "aria-label": "New unit name", placeholder: "e.g. carton, bag, pallet", style: { flex: "1" } });
   const addBtn = el("button", { class: "btn btn-secondary", onclick: () => {
     const v = newInp.value.trim();
     if (!v) { toast("Type a unit name first", "err"); return; }
@@ -234,7 +234,7 @@ const renderUnitsManager = () => {
 const renderCategoryBrowser = () => {
   const wrap = el("div");
   const all = bizProducts();
-  if (all.length === 0) return emptyState("\u{1F4E6}", "No products yet",
+  if (all.length === 0) return emptyState("box", "No products yet",
     "Products are the items you put on a document — description, unit and rate.",
     { label: "+ Add a product", onclick: () => openProductModal(null) });
 
@@ -265,11 +265,15 @@ const renderCategoryBrowser = () => {
     node.path.length ? `+ Sub-category in ${node.name}` : "+ Add category"));
   if (node.path.length) {
     catActions.appendChild(el("button", { class: "btn btn-secondary", style: { flex: "none", fontSize: "12px", padding: "7px 12px" },
-      onclick: () => openRenameCategoryModal(node.path) }, "✏️ Rename"));
+      onclick: () => openRenameCategoryModal(node.path) }, ic("edit", "Rename")));
   }
   catActions.appendChild(el("button", { class: "btn btn-secondary", style: { flex: "none", fontSize: "12px", padding: "7px 12px" },
-    onclick: () => openMoveProductsModal(node.path) }, "📦 Move products here"));
+    onclick: () => openMoveProductsModal(node.path) }, ic("box", "Move products here")));
+  catActions.appendChild(el("button", { class: "btn btn-secondary", style: { flex: "none", fontSize: "12px", padding: "7px 12px" },
+    onclick: () => openCategoryTaxModal(node.path) }, node.path.length ? ic("receipt", "VAT") : ic("receipt", "Default VAT")));
   wrap.appendChild(catActions);
+  wrap.appendChild(el("div", { class: "vat-here" },
+    (node.path.length ? `VAT in ${node.name}: ` : "Default VAT: ") + describeTax(categoryTaxFor(activeBiz(), node.path))));
 
   // sub-category cards
   if (node.children.length) {
@@ -279,6 +283,7 @@ const renderCategoryBrowser = () => {
       card.appendChild(el("div", { class: "cat-card-name" }, ch.name));
       card.appendChild(el("div", { class: "cat-card-meta" },
         `${ch.count} product${ch.count === 1 ? "" : "s"}` + (ch.children.length ? ` \u2022 ${ch.children.length} sub` : "")));
+      card.appendChild(el("div", { class: "cat-card-meta cat-card-vat" }, describeTax(categoryTaxFor(activeBiz(), ch.path))));
       grid.appendChild(card);
     });
     wrap.appendChild(grid);
@@ -301,7 +306,7 @@ const renderCategoryBrowser = () => {
     } else {
       wrap.appendChild(el("div", { style: { marginBottom: "10px" } },
         el("button", { class: "btn btn-secondary bulk-mini", onclick: () => bulkToggleMode("prod") },
-          "☑️ Select products to move")));
+          ic("checkSquare", "Select products to move"))));
     }
     const box = el("div", { id: "prod-list" });
     here.forEach(p => box.appendChild(renderProductItem(p)));
@@ -324,7 +329,7 @@ const renderAllProducts = () => {
   // Category filter — flat list of every top-level and sub-level category path
   const all = bizProducts();
   const catPaths = Array.from(new Set(all.map(p => pathKey(productPath(p))).filter(Boolean))).sort();
-  const catSel = el("select", { style: { flex: "1", minWidth: "140px" }, onchange: (e) => {
+  const catSel = el("select", { "aria-label": "Filter by category", style: { flex: "1", minWidth: "140px" }, onchange: (e) => {
     prodView.filterCat = e.target.value;
     // Re-filter the list in place
     const q = search.querySelector("input").value;
@@ -349,14 +354,14 @@ const renderAllProducts = () => {
       productBulkDelete, productBulkActions()));
   } else {
     const bulkRow = el("div", { style: { display: "flex", gap: "6px", marginBottom: "12px", flexWrap: "wrap" } });
-    bulkRow.appendChild(el("button", { class: "btn btn-secondary", onclick: openBulkProductModal }, "\u{1F4CB} Bulk add products"));
-    if (list.length) bulkRow.appendChild(el("button", { class: "btn btn-secondary", onclick: () => bulkToggleMode("prod") }, "\u2611\uFE0F Select"));
+    bulkRow.appendChild(el("button", { class: "btn btn-secondary", onclick: openBulkProductModal }, ic("clipboard", "Bulk add products")));
+    if (list.length) bulkRow.appendChild(el("button", { class: "btn btn-secondary", onclick: () => bulkToggleMode("prod") }, ic("checkSquare", "Select")));
     wrap.appendChild(bulkRow);
   }
 
   const listCt = el("div", { id: "prod-list" });
   if (list.length === 0) {
-    listCt.appendChild(emptyState("\u{1F4E6}", "No products yet",
+    listCt.appendChild(emptyState("box", "No products yet",
       "Products are the items you put on a document — description, unit and rate.",
       { label: "+ Add a product", onclick: () => openProductModal(null) }));
   } else {
@@ -389,12 +394,12 @@ const openProductPreview = (p) => {
   row("Weight", p.weight ? `${p.weight} kg/${p.unit}` : "");
   row("Packing", Number(p.packQty) > 0 ? `1 ${p.packUnit || "box"} = ${p.packQty} ${p.unit}` : "Sold loose");
   row("HSN Code", p.hsn);
-  row("Taxable", p.taxable ? "Yes" : "No");
+  row("VAT", describeTax(productTaxFor(activeBiz(), p)) + (p.taxOverride ? " (own earlier setting)" : ""));
   row("Category", [p.category, p.subCategory1, p.subCategory2, p.subCategory3].filter(Boolean).join(" › "));
   row("Notes", p.notes);
   const actions = el("div", { class: "action-bar" });
   actions.appendChild(el("button", { class: "btn btn-secondary", onclick: closeModal }, "Close"));
-  actions.appendChild(el("button", { class: "btn btn-primary", onclick: () => { closeModal(); openProductModal(p); } }, "✏️ Edit"));
+  actions.appendChild(el("button", { class: "btn btn-primary", onclick: () => { closeModal(); openProductModal(p); } }, ic("edit", "Edit")));
   wrap.appendChild(actions);
   openModal(p.description, wrap, { guard: false });
 };
@@ -414,10 +419,10 @@ const renderProductItem = (p) => {
   if (cats.length) info.appendChild(el("div", { style: { display: "flex", gap: "4px", flexWrap: "wrap", margin: "3px 0" } },
     cats.map(c => el("span", { style: { fontSize: "10px", fontWeight: 600, color: "var(--primary)", background: "var(--primary-tint)", padding: "1px 7px", borderRadius: "999px" } }, c))
   ));
-  info.appendChild(el("div", { class: "sub" }, `${activeBiz().currency || "NPR"} ${fmt(p.rate)}/${p.unit}${wt}${pk}${p.taxable ? " • Taxable" : ""}`));
+  info.appendChild(el("div", { class: "sub" }, `${activeBiz().currency || "NPR"} ${fmt(p.rate)}/${p.unit}${wt}${pk}`));
   item.appendChild(info);
   // Inline rate edit — tweak the price without opening the full product form.
-  const rateInp = el("input", { type: "number", value: p.rate, step: "0.01", title: "Rate",
+  const rateInp = el("input", { type: "number", value: p.rate, step: "0.01", title: "Rate", "aria-label": `Rate for ${p.description}`,
     style: { width: "64px", flex: "none", textAlign: "right", fontSize: "12px", padding: "6px 7px" },
     onclick: (e) => e.stopPropagation() });
   rateInp.addEventListener("change", (e) => {
@@ -433,16 +438,16 @@ const renderProductItem = (p) => {
   const iconBtn = (label, glyph, onclick, danger) =>
     el("button", { class: "btn-icon" + (danger ? " danger" : ""), type: "button",
       title: label, "aria-label": `${label} ${p.description}`, onclick }, glyph);
-  actions.appendChild(iconBtn("Preview", "👁️", () => openProductPreview(p)));
-  actions.appendChild(iconBtn("Share", "📤", () => shareText(productToLine(p), p.description)));
-  actions.appendChild(iconBtn("Edit", "✏️", () => openProductModal(p)));
-  actions.appendChild(iconBtn("Duplicate", "📄", () => {
+  actions.appendChild(iconBtn("Preview", ic("eye"), () => openProductPreview(p)));
+  actions.appendChild(iconBtn("Share", ic("share"), () => shareText(productToLine(p), p.description)));
+  actions.appendChild(iconBtn("Edit", ic("edit"), () => openProductModal(p)));
+  actions.appendChild(iconBtn("Duplicate", ic("copy"), () => {
     const copy = { ...p, id: uid("prod"), description: p.description + " (copy)" };
     db.products.push(copy); saveDB(); render();
     toast("Product duplicated");
   }));
-  actions.appendChild(iconBtn("Delete", "🗑️", () => {
-    const used = bizDocs().filter(d => (d.lineItems || []).some(li => li.productId === p.id)).length;
+  actions.appendChild(iconBtn("Delete", ic("trash"), () => {
+    const used = bizDocs().filter(d => (d.lineItems || []).some(li => lineUsesProduct(li, p))).length;
     confirmModal(
       used
         ? `Delete "${p.description}"? It stays on the ${used} document${used === 1 ? "" : "s"} that already use${used === 1 ? "s" : ""} it. You will have a few seconds to undo.`

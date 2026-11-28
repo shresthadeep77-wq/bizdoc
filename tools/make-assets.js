@@ -45,7 +45,10 @@ const shot = (tpl, out, w, h, transparent) => {
   if (transparent) args.push("--default-background-color=00000000");
   args.push("file:///" + path.join(__dirname, tpl).replace(/\\/g, "/"));
   execFileSync(browser, args, { stdio: "ignore" });
-  fs.rmSync(profile, { recursive: true, force: true });
+  // Edge can still hold its profile folder for a moment after it exits on
+  // Windows. Retry, and if it is still locked, leave the temp folder behind
+  // rather than failing the whole run over it.
+  try { fs.rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); } catch (e) { /* temp dir, harmless */ }
   console.log("  " + path.relative(ROOT, out).replace(/\\/g, "/") + "  " + (fs.statSync(out).size / 1024).toFixed(1) + " KB");
 };
 
@@ -210,10 +213,12 @@ shot("icon-card.html", path.join(OUT, "icon-512.png"), 512, 512, true);
 shot("icon-maskable.html", path.join(OUT, "icon-maskable-512.png"), 512, 512, false);
 
 const src = readPNG(path.join(OUT, "icon-512.png"));
-[[192, "icon-192.png"], [180, "apple-touch-icon.png"]].forEach(([size, name]) => {
-  fs.writeFileSync(path.join(OUT, name), writePNG(resize(src, size)));
-  console.log("  assets/" + name);
-});
+fs.writeFileSync(path.join(OUT, "icon-192.png"), writePNG(resize(src, 192)));
+console.log("  assets/icon-192.png");
+// iOS paints any transparency black and then rounds the corners itself, so its
+// icon is the full-bleed square, not the one with transparent rounded corners.
+fs.writeFileSync(path.join(OUT, "apple-touch-icon.png"), writePNG(resize(readPNG(path.join(OUT, "icon-maskable-512.png")), 180)));
+console.log("  assets/apple-touch-icon.png  (full-bleed, for iOS)");
 
 const ico = buildICO([16, 32, 48].map((size) => ({ size, data: writePNG(resize(src, size)) })));
 fs.writeFileSync(path.join(ROOT, "favicon.ico"), ico);

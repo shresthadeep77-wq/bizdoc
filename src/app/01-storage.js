@@ -31,6 +31,12 @@ const normalizeDB = (raw) => {
   db.nextIds = Object.assign({}, base.nextIds, (db.nextIds && typeof db.nextIds === "object") ? db.nextIds : {});
 
   db.businesses.forEach(b => {
+    // Logo, signature and stamp are only ever images uploaded from this device.
+    // A backup file could carry any URL there, which would make every document
+    // fetch it from a third party; keep only embedded image data.
+    ["logo", "signature", "stamp"].forEach(k => {
+      if (b[k] && !/^data:image\//i.test(String(b[k]))) b[k] = "";
+    });
     if (!Array.isArray(b.units) || !b.units.length) b.units = DEFAULT_UNITS.slice();
     if (!Array.isArray(b.banks)) b.banks = [];
     // Every document type needs a next-number counter (see DOC_TYPES seqKeys).
@@ -55,9 +61,67 @@ const normalizeDB = (raw) => {
   });
   db.customers.forEach(c => { if (!Array.isArray(c.discountRules)) c.discountRules = []; });
 
+  // ---- VAT moves from products to categories (runs once per business) ----
+  // Products used to carry their own "Taxable" and "Rate includes VAT". Those
+  // now belong to the category (05b-vat-and-totals.js). Each category whose
+  // products all agree takes their setting — written only where it differs
+  // from what the level would inherit anyway. Where products in one category
+  // disagree, nothing is overwritten: each keeps its old treatment as a flagged
+  // per-product exception, listed in that category's VAT settings so the
+  // owner can resolve it. Documents are not touched: old ones keep their own
+  // calculation (no calcVersion), and their figures never move.
+  //
+  // Self-contained on purpose — this runs while the file is loading, before
+  // the helpers in later files exist.
+  const taxKey = (p) => [p.category, p.subCategory1, p.subCategory2, p.subCategory3]
+    .map(x => String(x || "").trim()).filter(Boolean).join(" › ");
+  db.businesses.forEach(b => {
+    if (!b.categoryTax || typeof b.categoryTax !== "object" || Array.isArray(b.categoryTax)) b.categoryTax = {};
+    if (b.categoryTaxMigrated) return;
+    // Old documents took the business rate (or nothing) for every taxable line.
+    const bizRate = Number(b.taxRate) || 0;
+    const byPath = new Map();
+    db.products.filter(p => p.businessId === b.id).forEach(p => {
+      const taxable = !!p.taxable;
+      const sig = { rate: taxable ? bizRate : 0, includesVat: taxable && !!p.rateIncludesVat };
+      const key = taxKey(p);
+      if (!byPath.has(key)) byPath.set(key, []);
+      byPath.get(key).push({ p, sig });
+    });
+    const inherited = (key) => {
+      const segs = key ? key.split(" › ") : [];
+      for (let i = segs.length - 1; i >= 0; i--) {
+        const e = b.categoryTax[segs.slice(0, i).join(" › ")];
+        if (e) return e;
+      }
+      return { rate: bizRate, includesVat: false };
+    };
+    const conflicts = [];
+    // Shallow paths first, so a deeper level compares against its parent's result.
+    [...byPath.keys()].sort((x, y) => (x ? x.split(" › ").length : 0) - (y ? y.split(" › ").length : 0)).forEach(key => {
+      const list = byPath.get(key);
+      const kinds = new Set(list.map(x => x.sig.rate + "|" + x.sig.includesVat));
+      if (kinds.size === 1) {
+        const sig = list[0].sig, inh = inherited(key);
+        if (!b.categoryTax[key] && (sig.rate !== Number(inh.rate) || sig.includesVat !== !!inh.includesVat)) {
+          b.categoryTax[key] = { rate: sig.rate, includesVat: sig.includesVat };
+        }
+      } else {
+        list.forEach(x => { x.p.taxOverride = { rate: x.sig.rate, includesVat: x.sig.includesVat, fromMigration: true }; });
+        conflicts.push(key);
+      }
+    });
+    b.categoryTaxConflicts = conflicts;
+    b.categoryTaxMigrated = 1;
+  });
+
   // Documents carry the most optional structure, so they need the most filling in.
   db.documents.forEach(d => {
     d.customerId = numId(d.customerId);
+    // An unknown type (hand-edited or damaged backup) crashed every list that
+    // looks up DOC_TYPES[d.type]; keep the document but treat it as a PI.
+    // (A literal list: DOC_TYPES is declared later and this runs at load.)
+    if (!["PI", "PO", "QT", "INV", "DN"].includes(d.type)) d.type = "PI";
     if (!d.shipping) d.shipping = { deliveryLocation: "", freightType: "", shipDate: "", grossWeight: "", cubicWeight: "", totalPackages: "" };
     if (!d.currency) d.currency = (db.businesses.find(b => b.id === d.businessId) || {}).currency || "NPR";
     if (!d.additional) d.additional = { origin: "", embarkation: "", discharge: "", reason: "" };
@@ -87,8 +151,19 @@ const normalizeDB = (raw) => {
 };
 
 const loadDB = () => {
-  try { return normalizeDB(JSON.parse(localStorage.getItem(DB_KEY))); }
-  catch (e) { return defaultDB(); }
+  let raw = null;
+  try {
+    raw = localStorage.getItem(DB_KEY);
+    return normalizeDB(JSON.parse(raw));
+  } catch (e) {
+    // Starting empty is the only way to keep the app usable, but the boot
+    // sequence saves straight away — which would overwrite the user's real data
+    // with that empty copy. Park the unreadable original under its own key
+    // first; "Data saved on this device" lists it so it can be loaded back.
+    console.error("Saved data could not be loaded:", e);
+    try { if (raw) localStorage.setItem(DB_KEY + "_recovered_" + Date.now(), raw); } catch (_) {}
+    return defaultDB();
+  }
 };
 
 const saveDB = () => {
@@ -109,4 +184,8 @@ let db = loadDB();
 // Units for the active business (falls back to a sensible default outside biz context)
 const bizUnits = () => (activeBiz()?.units && activeBiz().units.length) ? activeBiz().units : DEFAULT_UNITS;
 
-const uid = (kind) => { if (!db.nextIds) db.nextIds = {}; if (db.nextIds[kind] === undefined) db.nextIds[kind] = 1; const id = db.nextIds[kind]++; saveDB(); return id; };
+// Hands out the next id. It does not save: every caller saves once after adding
+// its record, and saving the whole database on each id made a 500-row import
+// serialise everything 500 times. normalizeDB() keeps next ids above anything
+// stored, so an id handed out but never saved cannot collide later.
+const uid = (kind) => { if (!db.nextIds) db.nextIds = {}; if (db.nextIds[kind] === undefined) db.nextIds[kind] = 1; return db.nextIds[kind]++; };

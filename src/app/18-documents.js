@@ -45,14 +45,14 @@ const renderDocuments = () => {
       }));
   } else if (list.length) {
     const selRow = el("div", { style: { marginBottom: "12px" } });
-    selRow.appendChild(el("button", { class: "btn btn-secondary", onclick: () => bulkToggleMode("doc") }, "\u2611\uFE0F Select"));
+    selRow.appendChild(el("button", { class: "btn btn-secondary", onclick: () => bulkToggleMode("doc") }, ic("checkSquare", "Select")));
     wrap.appendChild(selRow);
   }
 
   const listCt = el("div", { id: "doc-list" });
   if (list.length === 0) {
     if (!anyDocs) {
-      listCt.appendChild(emptyState("\u{1F4C4}", "No documents yet",
+      listCt.appendChild(emptyState("document", "No documents yet",
         "Pick what you want to create. A quotation can be converted into an invoice later without retyping it.",
         { label: "+ New Proforma Invoice", onclick: () => startNewDoc("PI") }));
       const more = el("div", { style: { display: "flex", justifyContent: "center", gap: "8px", flexWrap: "wrap", marginTop: "10px" } });
@@ -60,7 +60,7 @@ const renderDocuments = () => {
       more.appendChild(el("button", { class: "btn btn-secondary", onclick: () => startNewDoc("PO") }, "+ New Purchase Order"));
       listCt.appendChild(more);
     } else {
-      listCt.appendChild(emptyState("\u{1F50D}", `No ${DOC_TYPES[docTypeFilter].label.toLowerCase()}s yet`,
+      listCt.appendChild(emptyState(DOC_TYPE_ICON3D[docTypeFilter] || "search", `No ${DOC_TYPES[docTypeFilter].label.toLowerCase()}s yet`,
         "Nothing of this type. Switch the filter back to All types, or create one now.",
         { label: `+ New ${DOC_TYPES[docTypeFilter].label}`, onclick: () => startNewDoc(docTypeFilter) }));
     }
@@ -89,9 +89,9 @@ const renderDocListItem = (d) => {
   const iconBtn = (name, glyph, onclick, danger) =>
     el("button", { class: "btn-icon" + (danger ? " danger" : ""), type: "button",
       title: name, "aria-label": `${name} ${label}`, onclick }, glyph);
-  actions.appendChild(iconBtn("Preview", "👁️", () => openDocPreview(d)));
-  actions.appendChild(iconBtn("Edit", "✏️", () => editDoc(d)));
-  actions.appendChild(iconBtn("Delete", "🗑️", () => {
+  actions.appendChild(iconBtn("Preview", ic("eye"), () => openDocPreview(d)));
+  actions.appendChild(iconBtn("Edit", ic("edit"), () => editDoc(d)));
+  actions.appendChild(iconBtn("Delete", ic("trash"), () => {
     confirmModal(`Delete ${label}? You will have a few seconds to undo.`,
       () => deleteWithUndo(label,
         () => { track("document.deleted", { type: d.type }); db.documents = db.documents.filter(x => x.id !== d.id); },

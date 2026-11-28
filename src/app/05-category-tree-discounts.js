@@ -89,6 +89,12 @@ const resolveDiscount = (product, rules) => {
   return { pct: best ? (Number(best.pct) || 0) : 0, rule: best };
 };
 
+// Does a saved document line come from this catalogue product? Lines saved
+// before productId was recorded fall back to matching the description.
+const lineUsesProduct = (li, p) => li && (li.productId != null
+  ? li.productId === p.id
+  : !!p.description && (li.description || "").trim().toLowerCase() === p.description.trim().toLowerCase());
+
 const customerRules = (custId) => {
   const c = db.customers.find(x => x.id === custId);
   return (c && Array.isArray(c.discountRules)) ? c.discountRules : [];
@@ -200,8 +206,15 @@ const openCategoryPicker = (onPick, opts = {}) => {
   openModal(multi ? "Choose categories" : "Choose category", wrap);
 };
 
-const today = () => new Date().toISOString().slice(0, 10);
-const addDays = (dateStr, n) => { const d = new Date(dateStr); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
+// Dates are the user's LOCAL calendar day. toISOString() is UTC, which in
+// Nepal (UTC+5:45) dated anything made before 05:45 as the previous day.
+const localISODate = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+const parseLocalDate = (s) => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(s || ""));
+  return m ? new Date(+m[1], +m[2] - 1, +m[3]) : new Date(s);
+};
+const today = () => localISODate(new Date());
+const addDays = (dateStr, n) => { const d = parseLocalDate(dateStr); d.setDate(d.getDate() + n); return localISODate(d); };
 const activeBiz = () => db.businesses.find(b => b.id === db.activeBusinessId);
 const bizCustomers = () => db.customers.filter(c => c.businessId === db.activeBusinessId);
 const bizProducts = () => db.products.filter(p => p.businessId === db.activeBusinessId);
@@ -235,7 +248,7 @@ const TERM_PRESETS = [
 ];
 
 const formatDocNumber = (fmtStr, seq, date) => {
-  const d = new Date(date || today());
+  const d = parseLocalDate(date || today());
   return fmtStr
     .replace('{YYYY}', d.getFullYear())
     .replace('{YY}', String(d.getFullYear()).slice(-2))

@@ -51,7 +51,7 @@ const bulkBar = (kind, allIds, onDelete, extraActions) => {
   const right = el("div", { style: { display: "flex", gap: "6px", flexWrap: "wrap" } });
   (extraActions || []).forEach(b => right.appendChild(b));
   const del = el("button", { class: "btn btn-danger bulk-mini", id: "bulk-delete",
-    onclick: () => onDelete([...bulkSel.ids]) }, "🗑 Delete");
+    onclick: () => onDelete([...bulkSel.ids]) }, ic("trash", "Delete"));
   del.disabled = bulkSel.ids.size === 0;
   right.appendChild(del);
   right.appendChild(el("button", { class: "btn btn-secondary bulk-mini", onclick: () => bulkToggleMode(kind) }, "Done"));
@@ -78,7 +78,7 @@ const shareText = async (text, title) => {
   catch (e) { /* user dismissed share sheet — copy already done */ }
 };
 // Bulk-paste-compatible line formats (match the Bulk add parsers exactly).
-const productToLine = (p) => [p.description, p.unit || "pcs", p.rate || 0, (Array.isArray(p.path) && p.path[0]) || p.category || "", p.partNumber || "", p.hsn || "", p.weight || "", p.taxable === false ? "no" : "yes", p.notes || ""].join(", ");
+const productToLine = (p) => [p.description, p.unit || "pcs", p.rate || 0, (Array.isArray(p.path) && p.path[0]) || p.category || "", p.partNumber || "", p.hsn || "", p.weight || "", "", p.notes || ""].join(", ");
 const customerToLine = (c) => [c.companyName, c.contactName || "", c.phone || "", c.addr1 || c.address1 || "", c.addr2 || c.address2 || "", c.vatNo || "", c.email || "", c.regNo || "", c.eximCode || "", c.country || ""].join(", ");
 
 const toast = (msg, kind = "ok", ms = 1800) => {
@@ -111,7 +111,9 @@ const numToWordsIN = (num) => {
   const lakh = Math.floor(num / 100000); num %= 100000;
   const thousand = Math.floor(num / 1000); num %= 1000;
   const hundred = num;
-  if (crore) words += three(crore) + " Crore ";
+  // Above 999 crore the crore count is itself a full Indian-system number
+  // ("One Lakh Crore"), so recurse instead of reading it as hundreds.
+  if (crore) words += (crore > 999 ? numToWordsIN(crore) : three(crore)) + " Crore ";
   if (lakh) words += two(lakh) + " Lakh ";
   if (thousand) words += two(thousand) + " Thousand ";
   if (hundred) words += three(hundred);

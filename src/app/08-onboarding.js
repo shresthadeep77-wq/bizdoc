@@ -1,6 +1,7 @@
 // ==================== ONBOARDING ====================
 const renderOnboard = () => {
   const wrap = el("div", { class: "onboard" });
+  wrap.appendChild(el("div", { class: "onboard-art" }, icon3d("invoice", 96)));
   wrap.appendChild(el("h1", {}, "Welcome to PI & PO Maker"));
 
   // Coming back to a device that already holds data? Offer it before asking for
@@ -16,7 +17,7 @@ const renderOnboard = () => {
     restore.appendChild(el("div", { style: { fontSize: "11.5px", color: "var(--muted)", marginBottom: "10px" } },
       "Found on this device — " + deviceEntrySummary(top)));
     restore.appendChild(el("button", { class: "btn btn-primary btn-full", style: { marginBottom: "8px" },
-      onclick: () => restoreDeviceEntry(top) }, "↩️ Load my data from this device"));
+      onclick: () => restoreDeviceEntry(top) }, ic("undo", "Load my data from this device")));
     if (found.length > 1) {
       restore.appendChild(el("button", { class: "btn btn-secondary btn-full", style: { marginBottom: "8px" },
         onclick: openDeviceRestoreModal }, `See all ${found.length} saved copies`));
@@ -27,9 +28,9 @@ const renderOnboard = () => {
   }
   const restoreRow = el("div", { style: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: "6px" } });
   restoreRow.appendChild(el("button", { class: "btn btn-secondary", style: { fontSize: "12px" }, onclick: importBackup },
-    "\u{1F4E5} Backup file"));
+    ic("upload", "Backup file")));
   restoreRow.appendChild(el("button", { class: "btn btn-secondary", style: { fontSize: "12px" }, onclick: (e) => gdriveRestore(e.currentTarget) },
-    "☁️ Google Drive"));
+    ic("cloud", "Google Drive")));
   restore.appendChild(restoreRow);
   wrap.appendChild(restore);
 

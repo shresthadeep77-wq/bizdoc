@@ -87,8 +87,8 @@ const renderRangePicker = () => {
 
 const renderSidebar = () => {
   const aside = el("aside", { class: "sidebar" });
-  const brand = el("a", { class: "admin-brand", href: "../", title: "Back to BizDoc" });
-  brand.appendChild(el("span", { class: "admin-mark" }, "PI"));
+  const brand = el("a", { class: "admin-brand", href: "../app/", title: "Back to BizDoc" });
+  brand.appendChild(el("img", { class: "admin-mark", src: "../icon.svg", alt: "", width: "32", height: "32" }));
   brand.appendChild(el("span", {}, [el("strong", {}, "BizDoc"), el("em", {}, "Admin")]));
   aside.appendChild(brand);
 
@@ -103,7 +103,7 @@ const renderSidebar = () => {
   });
   aside.appendChild(nav);
 
-  aside.appendChild(el("a", { class: "back-link", href: "../" }, "← Back to the app"));
+  aside.appendChild(el("a", { class: "back-link", href: "../app/" }, "← Back to the app"));
   return aside;
 };
 

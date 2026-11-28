@@ -33,17 +33,19 @@
 <script type="application/ld+json">
 {{schema}}
 </script>
+{{headExtra}}
 </head>
-<body>
+<body class="{{bodyClass}}">
 <a class="skip-link" href="#main">Skip to main content</a>
 
 <header class="site-head">
   <a class="site-brand" href="{{root}}" aria-label="PI &amp; PO Maker home">
-    <img src="{{root}}assets/icon-192.png" width="34" height="34" alt="" decoding="async">
+    <img src="{{root}}icon.svg" width="34" height="34" alt="" decoding="async">
     <span>PI &amp; PO Maker</span>
   </a>
   <nav class="site-nav" aria-label="Main">
     {{nav}}
+    <a class="nav-app" href="{{root}}app/">Open the app</a>
   </nav>
 </header>
 
@@ -58,7 +60,7 @@
     <div>
       <h2>PI &amp; PO Maker</h2>
       <p>A free, offline document tool for small businesses. No account, no server, no subscription.</p>
-      <a class="btn btn-primary" href="{{root}}">Open the app</a>
+      <a class="btn btn-primary" href="{{root}}app/">Open the app</a>
     </div>
     <div>
       <h2>Sections</h2>

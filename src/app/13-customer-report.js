@@ -154,8 +154,8 @@ const openCustomerReport = (c) => {
     downloadTextFile(toCSV(rows, ["type", "number", "date", "status", "subtotal", "tax", "total", "discountGiven"]),
       `report_${safeFilePart(c.companyName, 40)}_${today()}.csv`);
     toast("CSV exported");
-  }}, "📊 CSV"));
-  const pdfB = el("button", { class: "btn btn-primary" }, "📄 PDF");
+  }}, ic("chart", "CSV")));
+  const pdfB = el("button", { class: "btn btn-primary" }, ic("download", "PDF"));
   pdfB.addEventListener("click", () => downloadReportPDF(rpt, `report_${safeFilePart(c.companyName, 40)}_${today()}.pdf`, pdfB));
   bar.appendChild(pdfB);
   wrap.appendChild(bar);
@@ -210,8 +210,8 @@ const openCustomerPreview = (c) => {
   }
   const actions = el("div", { class: "action-bar" });
   actions.appendChild(el("button", { class: "btn btn-secondary", onclick: closeModal }, "Close"));
-  actions.appendChild(el("button", { class: "btn btn-secondary", onclick: () => { closeModal(); openCustomerReport(c); } }, "📊 Report"));
-  actions.appendChild(el("button", { class: "btn btn-primary", onclick: () => { closeModal(); openCustomerModal(c); } }, "✏️ Edit"));
+  actions.appendChild(el("button", { class: "btn btn-secondary", onclick: () => { closeModal(); openCustomerReport(c); } }, ic("chart", "Report")));
+  actions.appendChild(el("button", { class: "btn btn-primary", onclick: () => { closeModal(); openCustomerModal(c); } }, ic("edit", "Edit")));
   wrap.appendChild(actions);
   openModal(c.companyName, wrap, { guard: false });
 };
@@ -241,11 +241,11 @@ const renderCustomerItem = (c) => {
   const iconBtn = (label, glyph, onclick, danger) =>
     el("button", { class: "btn-icon" + (danger ? " danger" : ""), type: "button",
       title: label, "aria-label": `${label} ${c.companyName}`, onclick }, glyph);
-  actions.appendChild(iconBtn("Preview", "👁️", () => openCustomerPreview(c)));
-  actions.appendChild(iconBtn("Report", "📊", () => openCustomerReport(c)));
-  actions.appendChild(iconBtn("Share", "📤", () => shareText(customerToLine(c), c.companyName)));
-  actions.appendChild(iconBtn("Edit", "✏️", () => openCustomerModal(c)));
-  actions.appendChild(iconBtn("Delete", "🗑️", () => {
+  actions.appendChild(iconBtn("Preview", ic("eye"), () => openCustomerPreview(c)));
+  actions.appendChild(iconBtn("Report", ic("chart"), () => openCustomerReport(c)));
+  actions.appendChild(iconBtn("Share", ic("share"), () => shareText(customerToLine(c), c.companyName)));
+  actions.appendChild(iconBtn("Edit", ic("edit"), () => openCustomerModal(c)));
+  actions.appendChild(iconBtn("Delete", ic("trash"), () => {
     // Deleting one customer used to leave their documents behind with a blank
     // party name. Match what selecting several of them already does: say what
     // else goes, and keep it undoable.
