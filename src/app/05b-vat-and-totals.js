@@ -60,6 +60,7 @@ const businessTaxDefault = (biz) => ({
 // VAT settings that apply at a category path. A level inherits from its parent
 // unless it sets its own; the root ("" key) can override the business default.
 const categoryTaxFor = (biz, path) => {
+  if (biz && biz.vatRegistered === false) return { rate: 0, includesVat: false, source: "novat" };
   const map = (biz && biz.categoryTax) || {};
   const p = (path || []).map(s => String(s || "").trim()).filter(Boolean);
   for (let i = p.length; i >= 0; i--) {
@@ -76,9 +77,40 @@ const categoryTaxFor = (biz, path) => {
 // disagreed with the rest of their category when VAT moved to categories. Those
 // keep their previous treatment (taxOverride) until someone resolves it.
 const productTaxFor = (biz, product) => {
+  // Whether the price was typed including VAT belongs to the product. Older
+  // data (before the product carried it) still reads it from the category.
+  const own = product && product.priceIncludesVat !== undefined ? !!product.priceIncludesVat : null;
+  if (biz && biz.vatRegistered === false) return { rate: 0, includesVat: false, source: "novat" };
   const o = product && product.taxOverride;
-  if (o && validTaxRate(o.rate) !== null) return { rate: validTaxRate(o.rate), includesVat: !!o.includesVat, source: "product" };
-  return categoryTaxFor(biz, productPath(product || {}));
+  if (o && validTaxRate(o.rate) !== null) return { rate: validTaxRate(o.rate), includesVat: own ?? !!o.includesVat, source: "product" };
+  const t = categoryTaxFor(biz, productPath(product || {}));
+  return own === null ? t : { ...t, includesVat: own };
+};
+
+// One-time move of a business onto the current VAT model (runs at start-up,
+// saves nothing that a document depends on — documents keep their own rates):
+// - "Default VAT (All categories)" and Settings' rate were two settings that
+//   could disagree; the one documents actually used becomes the single
+//   standard rate.
+// - "prices include VAT" moves from categories onto each product, keeping
+//   what each product effectively had.
+const VAT_MODEL = 3;
+const migrateVatModel = (biz) => {
+  if (!biz || biz.vatModel >= VAT_MODEL) return false;
+  const map = biz.categoryTax && typeof biz.categoryTax === "object" ? biz.categoryTax : {};
+  (typeof db !== "undefined" ? db.products : []).filter(p => p.businessId === biz.id).forEach(p => {
+    if (p.priceIncludesVat === undefined) {
+      const o = p.taxOverride;
+      p.priceIncludesVat = o && validTaxRate(o.rate) !== null ? !!o.includesVat : !!categoryTaxFor({ ...biz, vatRegistered: true }, productPath(p)).includesVat;
+    }
+  });
+  const root = map[""];
+  if (root && validTaxRate(root.rate) !== null) biz.taxRate = validTaxRate(root.rate);
+  delete map[""];
+  Object.keys(map).forEach(k => { if (map[k]) map[k] = { rate: map[k].rate }; });
+  (typeof db !== "undefined" ? db.products : []).filter(p => p.businessId === biz.id && p.taxOverride).forEach(p => { p.taxOverride = { rate: p.taxOverride.rate }; });
+  biz.vatModel = VAT_MODEL;
+  return true;
 };
 
 // Fill in a line's derived figures from its snapshot. Pure arithmetic on what
@@ -226,6 +258,8 @@ const computeDocTotals = (doc) => {
 // not say what it was calculated on.
 const docSummaryRows = (doc) => {
   const t = doc.totals || {};
+  // A business without VAT registration: no VAT lines at all.
+  if (doc.noVat) return { rows: [{ key: "subtotal", label: "Subtotal", value: t.subtotal }], grandLabel: "TOTAL", note: "" };
   const groups = t.taxGroups || [];
   const rows = [{ key: "subtotal", label: "Subtotal (excl. VAT)", value: t.subtotal }];
   let note = "";
@@ -240,6 +274,10 @@ const docSummaryRows = (doc) => {
       rows.push({ key: "vat", label: groups.length ? `VAT @ ${groups[0].rate}%` : "VAT", value: t.tax });
     }
   } else {
+    // Prices shown including VAT: one items line that already has the VAT in
+    // it, so Subtotal + charges = Grand total on the page. The VAT inside is
+    // stated in the note.
+    rows[0] = { key: "subtotal", label: "Items total (incl. VAT)", value: round2((Number(t.subtotal) || 0) + (Number(t.tax) || 0)) };
     note = groups.length > 1
       ? "Includes VAT: " + groups.map(g => `${fmt(g.tax)} @ ${g.rate}%`).join(", ")
       : `Includes VAT${groups.length ? " @ " + groups[0].rate + "%" : ""}: ${fmt(t.tax)}`;

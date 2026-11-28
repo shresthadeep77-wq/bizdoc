@@ -5,6 +5,9 @@ document.addEventListener("keydown", (e) => {
   const tag = (e.target.tagName || "").toLowerCase();
   const typing = tag === "input" || tag === "textarea" || tag === "select" || e.target.isContentEditable;
 
+  // Ctrl+K (⌘K on a Mac): search everything.
+  if ((e.ctrlKey || e.metaKey) && (e.key || "").toLowerCase() === "k") { e.preventDefault(); openGlobalSearch(); return; }
+
   if (e.key === "Escape") {
     if (modalStack.length) { e.preventDefault(); attemptClose(); }
     else if (typing && tag === "input") e.target.blur();

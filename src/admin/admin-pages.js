@@ -522,5 +522,9 @@ const PAGES = [
   { id: "features", nav: "Features", title: "Feature usage", render: pageFeatures },
   { id: "activity", nav: "Activity", title: "Activity", render: pageActivity },
   { id: "errors", nav: "Errors", title: "Errors & health", render: pageErrors },
+  // Website pages (admin-cms.js): they work from GitHub and our counter, not
+  // from this browser's stored usage, so they need no date range or local data.
+  { id: "blog", nav: "Blog", title: "Blog posts", render: pageBlog, noRange: true, standalone: true },
+  { id: "visitors", nav: "Visitors", title: "Website visitors", render: pageVisitors, standalone: true },
   { id: "settings", nav: "Settings", title: "Settings", render: pageSettings, noRange: true },
 ];

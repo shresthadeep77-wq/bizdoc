@@ -1,7 +1,19 @@
 // ==================== CUSTOMERS ====================
+// Which customers the list shows: everyone, those who owe money, or those late.
+let custFilter = "all";
 const renderCustomers = () => {
   const wrap = el("div");
   const list = bizCustomers();
+  if (list.length) {
+    const owing = list.filter(c => customerOwes(c) > 0);
+    const totalOwed = round2(owing.reduce((s, c) => s + customerOwes(c), 0));
+    const seg = el("div", { class: "subtabs cust-filter", role: "tablist", "aria-label": "Show" });
+    [["all", `All ${list.length}`], ["owe", `Owe money ${owing.length}`], ["late", "Overdue"]].forEach(([k, l]) =>
+      seg.appendChild(el("button", { type: "button", role: "tab", "aria-selected": custFilter === k ? "true" : "false", class: "subtab" + (custFilter === k ? " active" : ""),
+        onclick: () => { custFilter = k; render(); } }, l)));
+    wrap.appendChild(seg);
+    if (totalOwed > 0) wrap.appendChild(el("p", { class: "hint", style: { margin: "-4px 0 10px" } }, `Customers owe you ${activeBiz().currency || "NPR"} ${fmt(totalOwed)} in all.`));
+  }
   // A search box and a "select" button are only useful once there is something
   // in the list, so an empty screen shows just the one thing worth doing.
   if (list.length) {
@@ -48,7 +60,8 @@ const renderCustomers = () => {
     }
   }
 
-  const listCt = el("div", { id: "cust-list" });
+  const listCt = el("div", { id: "cust-list", class: list.length ? "list-table" : "" });
+  if (list.length) listCt.appendChild(listHead("Customer", [["Contact", "c-contact"], ["Phone", "c-phone"], ["VAT / PAN", "c-vat"], ["Balance", "c-bal num"]], "cust"));
   if (list.length === 0) {
     listCt.appendChild(emptyState("people", "No customers yet",
       "Customers appear on your documents as the bill-to party. Add one to get started.",
@@ -56,7 +69,10 @@ const renderCustomers = () => {
     listCt.appendChild(el("div", { style: { textAlign: "center", marginTop: "-8px" } },
       el("button", { class: "btn btn-secondary", type: "button", onclick: openBulkCustomerModal }, ic("clipboard", "Or paste a list"))));
   } else {
-    list.forEach(c => listCt.appendChild(renderCustomerItem(c)));
+    const shown = custFilter === "owe" ? list.filter(c => customerOwes(c) > 0)
+      : custFilter === "late" ? list.filter(c => openInvoicesOf(c).some(d => invoiceOverdueDays(d) > 0)) : list;
+    if (!shown.length) listCt.appendChild(el("p", { class: "dash-empty" }, custFilter === "late" ? "No customer has an overdue invoice." : "Nobody owes you money right now."));
+    shown.forEach(c => listCt.appendChild(renderCustomerItem(c)));
   }
   wrap.appendChild(listCt);
 

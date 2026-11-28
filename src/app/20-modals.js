@@ -12,7 +12,7 @@ const openModal = (title, contentEl, opts = {}) => {
   const page = !!opts.page;
   const bg = el("div", { class: "modal-bg" + (page ? " as-page" : ""), onclick: (e) => { if (!page && e.target === bg) attemptClose(); } });
   const m = el("div", {
-    class: "modal" + (page ? " page-view" : "") + (opts.wide ? " modal-wide" : "") + (opts.settings ? " modal-settings" : "") + (opts.flush ? " modal-flush" : ""),
+    class: "modal" + (page ? " page-view" : "") + (opts.wide ? " modal-wide" : "") + (opts.settings ? " modal-settings" : "") + (opts.flush ? " modal-flush" : "") + (opts.cls ? " " + opts.cls : ""),
     role: "dialog", "aria-modal": "true", "aria-label": title,
   });
   const h = el("div", { class: "modal-header" });
@@ -32,6 +32,9 @@ const openModal = (title, contentEl, opts = {}) => {
   // Track edits so closing doesn't silently throw away typed work.
   bg._guard = opts.guard !== false;
   bg._dirty = false;
+  // Pages whose changes come from taps, not typing (adding a line item, picking
+  // a customer), pass isDirty so Back still asks before throwing them away.
+  bg._isDirty = opts.isDirty || null;
   m.addEventListener("input", (e) => {
     const t = (e.target.tagName || "").toLowerCase();
     if (t === "input" || t === "textarea" || t === "select") bg._dirty = true;
@@ -47,7 +50,9 @@ const openModal = (title, contentEl, opts = {}) => {
   // next close would then step the browser out of the app. The popstate
   // handler re-reserves the entry once the back has landed.
   if (modalStack.length === 0 && !modalHistoryPushed && !unwindingModalHistory) {
-    history.pushState({ ppmModal: true }, "");
+    // Same depth as the screen underneath; opts.hash gives the page its own
+    // address (Settings is #/settings), which Back then returns from.
+    history.pushState(navState(navDepth(), { ppmModal: true }), "", opts.hash || undefined);
     modalHistoryPushed = true;
   }
   modalStack.push(bg);
@@ -81,7 +86,7 @@ document.addEventListener("keydown", trapModalTab);
 // Close the top modal, asking first if the user typed something they'd lose.
 const attemptClose = () => {
   const top = modalStack[modalStack.length - 1];
-  if (top && top._guard && top._dirty) {
+  if (top && top._guard && (top._dirty || (top._isDirty && top._isDirty()))) {
     confirmModal("Discard your changes?", () => { closeModal(); },
       { confirmLabel: "Discard", cancelLabel: "Keep editing" });
     return;
@@ -91,6 +96,9 @@ const attemptClose = () => {
 // Set while we rewind our own reserved history entry, so the popstate handler
 // knows the back button wasn't actually pressed.
 let unwindingModalHistory = false;
+// Set when that rewind has landed, for the router (28-routing-seo.js), which
+// hears the same popstate right after this file's handler.
+let modalJustUnwound = false;
 
 // Closes only the topmost modal — any modal underneath (e.g. a document you were
 // mid-way through building) reappears exactly as you left it.
@@ -122,21 +130,23 @@ const closeModal = () => {
 // navigating the browser away from the app. If nothing is open, this is just
 // the reserved entry being consumed by a real "leave the app" navigation.
 window.addEventListener("popstate", () => {
+  modalJustUnwound = false;
   if (unwindingModalHistory) {
     unwindingModalHistory = false;
+    modalJustUnwound = true;
     // A modal opened while we were rewinding: reserve its entry now.
     if (modalStack.length && !modalHistoryPushed) {
-      history.pushState({ ppmModal: true }, "");
+      history.pushState(navState(navDepth(), { ppmModal: true }), "");
       modalHistoryPushed = true;
     }
     return;
   }
   modalHistoryPushed = false;
-  if (!modalStack.length) return;
+  if (!modalStack.length || !isOwnNavState(history.state)) return;
   // The phone's back button goes back one level, like the on-screen Back:
   // keep an entry reserved while anything stays open, and ask before
   // throwing away typed work.
-  history.pushState({ ppmModal: true }, "");
+  history.pushState(navState(navDepth(), { ppmModal: true }), "");
   modalHistoryPushed = true;
   attemptClose();
 });
@@ -196,6 +206,19 @@ const openCustomerModal = (existing, onCreated, onSaved) => {
     inputField("Phone (for WhatsApp) *", "phone", data, { hint: "Include country code, e.g., 9779851158034" }),
     inputField("VAT / PAN No.", "vatNo", data, { hint: "Party's VAT or PAN number" }),
   ]));
+  wrap.appendChild(checkboxField("VAT exempt (export, diplomatic mission…)", "vatExempt", data));
+  wrap.appendChild(el("div", { class: "hint", style: { margin: "-4px 0 10px" } }, "New documents for this customer start with VAT off. You can still turn it on per document."));
+  // Money this customer already owed before their invoices were in the app.
+  data.opening = data.opening ? { ...data.opening, payments: (data.opening.payments || []).slice() } : { amount: 0, date: today(), payments: [] };
+  const opPaid = round2((data.opening.payments || []).reduce((s, p) => s + (Number(p.amount) || 0), 0));
+  wrap.appendChild(el("h3", { class: "form-section-title", style: { marginTop: "14px" } }, "Opening balance"));
+  wrap.appendChild(el("div", { class: "row pair" }, [
+    inputField(`Owed before using this app (${activeBiz().currency || "NPR"})`, "amount", data.opening, { type: "number" }),
+    inputField("As of", "date", data.opening, { type: "date" }),
+  ]));
+  wrap.appendChild(el("div", { class: "hint", style: { margin: "-4px 0 10px" } }, opPaid > 0
+    ? `${fmt(opPaid)} of it has been paid since. It starts their statement and is paid off first when you receive a payment.`
+    : "Leave 0 if they owed nothing. It starts their statement and is paid off first when you receive a payment."));
   wrap.appendChild(el("div", { class: "row" }, [
     inputField("Address Line 1", "addr1", data),
     inputField("Address Line 2", "addr2", data),
@@ -356,10 +379,13 @@ const openProductModal = (existing) => {
     packQty: 0, packUnit: "box", rateBasis: "pcs", kgRate: 0
   };
   if (!data.rateBasis) data.rateBasis = "pcs";
+  if (!existing && currentTab === "products" && prodView.mode === "categories" && prodView.path.length) {
+    ["category", "subCategory1", "subCategory2", "subCategory3"].forEach((k, i) => { data[k] = prodView.path[i] || ""; });
+  }
   const wrap = el("div");
 
   // Unit — options depend on the category level chosen below (level-wise units).
-  const unitFieldWrap = el("div", { class: "field" });
+  const unitFieldWrap = el("div", { class: "field", "data-size": "s" });
   unitFieldWrap.appendChild(el("label", {}, "Unit"));
   const unitSelect = el("select", { onchange: (e) => { data.unit = e.target.value; } });
   const refreshUnitOptions = (forceDefault) => {
@@ -381,32 +407,54 @@ const openProductModal = (existing) => {
   refreshUnitOptions(!data.unit);
   unitFieldWrap.appendChild(unitSelect);
 
-  wrap.appendChild(el("div", { class: "row" }, [
-    inputField("Part Number", "partNumber", data),
-    unitFieldWrap,
-  ]));
+  // The one field every product needs comes first.
   wrap.appendChild(inputField("Description *", "description", data));
 
-  // Category / Sub-categories
-  const catPresets = ["PVC", "CPVC", "HDPE", "Borewell"];
-  const usedCats = bizProducts().map(p => p.category);
-  const usedSub1 = bizProducts().map(p => p.subCategory1);
-  const usedSub2 = bizProducts().map(p => p.subCategory2);
-  const usedSub3 = bizProducts().map(p => p.subCategory3);
-  const catField = el("div", { class: "row" }, [
-    comboField("Category", "category", data, [...catPresets, ...usedCats], { placeholder: "PVC / CPVC / HDPE / Borewell…", onChange: () => refreshUnitOptions(true) }),
-    comboField("Sub Category 1", "subCategory1", data, usedSub1, { onChange: () => refreshUnitOptions(true) }),
-  ]);
-  wrap.appendChild(catField);
-  wrap.appendChild(el("div", { class: "row" }, [
-    comboField("Sub Category 2", "subCategory2", data, usedSub2, { onChange: () => refreshUnitOptions(true) }),
-    comboField("Sub Category 3", "subCategory3", data, usedSub3, { onChange: () => refreshUnitOptions(true) }),
+  // Category as one path: the next level appears only once the one before it
+  // is filled in, and each level suggests what already sits under its parent.
+  const CAT_KEYS = ["category", "subCategory1", "subCategory2", "subCategory3"];
+  const CAT_LABELS = ["Category", "Sub-category", "Sub-category (level 3)", "Sub-category (level 4)"];
+  const catTree = buildCategoryTree(bizProducts());
+  const childrenAt = (depth) => {
+    let node = catTree;
+    for (let i = 0; i < depth; i++) {
+      node = node && node.children.find(c => c.name === (data[CAT_KEYS[i]] || "").trim());
+      if (!node) return [];
+    }
+    return node.children.map(c => c.name);
+  };
+  const catGroup = el("div", { class: "cat-path-fields" });
+  const catFields = CAT_KEYS.map((k, i) => {
+    const f = comboField(CAT_LABELS[i], k, data, i === 0 ? ["PVC", "CPVC", "HDPE", "Borewell", ...childrenAt(0)] : childrenAt(i),
+      { placeholder: i === 0 ? "e.g. PVC" : "Optional", onChange: () => { refreshUnitOptions(true); drawCatLevels(); } });
+    catGroup.appendChild(f);
+    return f;
+  });
+  const drawCatLevels = () => {
+    catFields.forEach((f, i) => {
+      const show = i === 0 || !!(data[CAT_KEYS[i - 1]] || "").trim() || !!(data[CAT_KEYS[i]] || "").trim();
+      f.hidden = !show;
+      // Fresh suggestions for the levels under whatever the parent now says.
+      if (i > 0) {
+        const dl = f.querySelector("datalist");
+        dl.innerHTML = "";
+        childrenAt(i).forEach(n => dl.appendChild(el("option", { value: n })));
+      }
+    });
+  };
+  drawCatLevels();
+  const catField = catFields[0];
+  wrap.appendChild(catGroup);
+
+  wrap.appendChild(el("div", { class: "row pair" }, [
+    inputField("Part number", "partNumber", data),
+    unitFieldWrap,
   ]));
 
   // ---- Pricing basis: per piece (e.g. fittings) vs per kg (e.g. HDPE pipe) ----
   const getCatDefault = (cat) => (activeBiz()?.categoryDefaults || {})[cat];
-  const pricingBox = el("div", { class: "card", style: { marginTop: "10px" } });
-  pricingBox.appendChild(el("div", { class: "card-title" }, "Pricing"));
+  const pricingBox = el("section", { class: "form-section" });
+  pricingBox.appendChild(el("h3", { class: "form-section-title" }, "Pricing"));
   let basisTouched = !!existing; // only auto-apply category default for brand-new products
   const basisRow = el("div", { class: "row" });
   const basisSel = selectField("Rate Basis", "rateBasis", data, ["pcs", "kg"], {
@@ -430,7 +478,7 @@ const openProductModal = (existing) => {
         const c = (Number(data.kgRate) || 0) * (Number(data.weight) || 0);
         computedLine.textContent = c > 0 ? `= ${activeBiz()?.currency || ""} ${fmt(c)} per pcs (used on documents)` : "Enter both kg rate and weight per pcs.";
       };
-      const kgRow = el("div", { class: "row" });
+      const kgRow = el("div", { class: "row pair" });
       kgRow.appendChild(inputField("Rate (per kg) *", "kgRate", data, { type: "number", onInput: refreshComputed }));
       kgRow.appendChild(inputField("Weight (kg per pcs) *", "weight", data, { type: "number", hint: "Also used for gross weight on docs", onInput: refreshComputed }));
       pricingFields.appendChild(kgRow);
@@ -438,28 +486,44 @@ const openProductModal = (existing) => {
       pricingFields.appendChild(computedLine);
       pricingFields.appendChild(inputField("HSN Code", "hsn", data));
     } else {
-      const row = el("div", { class: "row" });
+      const row = el("div", { class: "row pair" });
       row.appendChild(inputField("Selling price (per pcs) *", "rate", data, { type: "number" }));
-      row.appendChild(inputField("Weight (kg per unit)", "weight", data, { type: "number", hint: "Used to auto-calc gross weight on docs" }));
-      row.appendChild(inputField("HSN Code", "hsn", data));
+      row.appendChild(inputField("Weight (kg per unit)", "weight", data, { type: "number", hint: "For the gross weight on documents" }));
       pricingFields.appendChild(row);
+      pricingFields.appendChild(inputField("HSN code", "hsn", data));
     }
   };
   drawPricingFields();
-  wrap.appendChild(pricingBox);
+  // Pricing and Packing sit side by side on a wide screen.
+  const formCols = el("div", { class: "form-cols" });
+  formCols.appendChild(pricingBox);
+  wrap.appendChild(formCols);
   // VAT is no longer set per product: it comes from the category, and this
   // line says what that is as the category fields change.
+  if (data.priceIncludesVat === undefined) data.priceIncludesVat = false;
+  const inclRow = checkboxField("This price includes VAT", "priceIncludesVat", data, () => drawVatLine());
+  if (activeBiz().vatRegistered !== false) pricingBox.appendChild(inclRow);
   const vatLine = el("div", { class: "vat-here", style: { marginTop: "10px" } });
   const drawVatLine = () => {
     const biz = activeBiz();
     const t = productTaxFor(biz, data);
-    vatLine.textContent = t.source === "product"
-      ? `VAT: ${describeTax(t)} — this product's own earlier setting. Resolve it under Products → ${pathKey(productPath(data)) || "All categories"} → VAT.`
-      : `VAT: ${describeTax(t)} — from ${t.source === "business" ? "the business tax rate in Settings" : t.key ? "the category " + t.key : "Default VAT (All categories)"}. Change it there.`;
+    vatLine.innerHTML = "";
+    if (t.source === "novat") { vatLine.textContent = "No VAT: the business is not VAT-registered."; return; }
+    const from = t.source === "product" ? "this product's own rate, set before VAT moved to categories"
+      : t.source === "business" ? "the standard rate (Settings)" : "the category " + t.key;
+    const price = Number(data.rate) || 0;
+    const ex = t.rate && price
+      ? (t.includesVat ? ` A price of ${fmt(price)} prints as ${fmt(price / (1 + t.rate / 100))} + VAT.` : ` A price of ${fmt(price)} gets ${fmt(price * t.rate / 100)} VAT added.`)
+      : "";
+    vatLine.appendChild(document.createTextNode(`VAT ${t.rate}%, from ${from}.${ex}`));
+    if (t.source === "product") {
+      vatLine.appendChild(el("button", { type: "button", class: "li-note-reset", style: { marginLeft: "8px" },
+        onclick: () => { delete data.taxOverride; drawVatLine(); toast("Uses its category's VAT once saved"); } }, "Use the category's VAT"));
+    }
   };
   drawVatLine();
   wrap.addEventListener("input", drawVatLine);
-  wrap.appendChild(vatLine);
+  pricingBox.appendChild(vatLine);
 
   // Auto-apply the category's saved default rate basis for brand-new products
   // once a category is chosen (never overrides a value the user already touched).
@@ -477,8 +541,8 @@ const openProductModal = (existing) => {
   }
 
   // ---- Packing ----
-  const packBox = el("div", { class: "card", style: { marginTop: "10px" } });
-  packBox.appendChild(el("div", { class: "card-title" }, "Packing"));
+  const packBox = el("section", { class: "form-section" });
+  packBox.appendChild(el("h3", { class: "form-section-title" }, "Packing"));
   packBox.appendChild(el("div", { style: { fontSize: "11px", color: "var(--muted)", marginBottom: "8px" } },
     `How many ${data.unit || "pcs"} come in one box/bag/bundle. Leave 0 if sold loose.`));
   const packNote = el("div", { class: "pack-note" });
@@ -495,17 +559,23 @@ const openProductModal = (existing) => {
       packNote.appendChild(el("span", { style: { fontSize: "11px", color: "var(--muted)" } }, "Sold loose — no packing set."));
     }
   };
-  packBox.appendChild(el("div", { class: "row" }, [
+  packBox.appendChild(el("div", { class: "row pair" }, [
     inputField("Qty per pack", "packQty", data, { type: "number", hint: "e.g. 32", onInput: drawPackNote }),
     selectField("Pack unit", "packUnit", data, ["box", "bag", "bundle", "carton", "roll", "coil", "set", "pallet"], { onChange: drawPackNote }),
   ]));
   drawPackNote();
   packBox.appendChild(packNote);
-  wrap.appendChild(packBox);
+  formCols.appendChild(packBox);
 
   wrap.appendChild(inputField("Notes (internal)", "notes", data, { textarea: true, rows: 2 }));
-  wrap.appendChild(el("button", { class: "btn btn-primary btn-full", style: { marginTop: "12px" }, onclick: () => {
-    if (!data.description.trim()) { toast("Description required", "err"); return; }
+  const saveBar = el("div", { class: "modal-footer-bar" });
+  saveBar.appendChild(el("button", { class: "btn btn-primary", onclick: () => {
+    if (!data.description.trim()) {
+      toast("Add a description first", "err");
+      const d = wrap.querySelector("input");
+      if (d) d.focus();
+      return;
+    }
     if (rememberCb.checked && data.category) {
       const biz = activeBiz();
       biz.categoryDefaults = biz.categoryDefaults || {};
@@ -520,8 +590,8 @@ const openProductModal = (existing) => {
     track(isNew ? "product.created" : "product.edited");
     toast(isNew ? "Product added" : "Product saved");
     if (existing && oldRate !== newRate) offerRateUpdate(existing, oldRate, newRate);
-  }}, existing ? "Save" : "Add product"));
-  openModal(existing ? "Edit product" : "New product", wrap, { page: true });
+  }}, existing ? "Save product" : "Add product"));
+  openModal(existing ? "Edit product" : "New product", wrap, { page: true, footer: saveBar });
 };
 
 const openBulkProductModal = () => {

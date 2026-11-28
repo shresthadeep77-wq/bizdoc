@@ -130,11 +130,12 @@ const renderBusinessForm = (existing, onSave) => {
   const data = existing ? JSON.parse(JSON.stringify(existing)) : {
     name: "", address1: "", address2: "", phone: "", pan: "", website: "", email: "",
     signatory: "", logo: "", signature: "", stamp: "",
-    piFormat: "{YYYY}{####}", poFormat: "PO-{YYYY}-{####}", qtFormat: "QT-{YYYY}-{####}",
+    piFormat: "PI-{YYYY}-{####}", poFormat: "PO-{YYYY}-{####}", qtFormat: "QT-{YYYY}-{####}",
     nextPi: 1, nextPo: 1, nextQt: 1, nextInv: 1, nextDn: 1, currency: "NPR", taxRate: 13, terms: "1. Payment Terms: 20% advance, 80% after production.\n2. The above rates include VAT and discount.",
     shortCode: "", banks: [], termsPresets: [], saveFolder: "", piValidityDays: 5, poValidityDays: 30, qtValidityDays: 15, defaultShipNote: "to be discussed",
     // Pre-selected on every new document; both can be overridden in the builder.
-    // defaultBankId "" means "show all accounts".
+    // defaultBankId: the account new documents show ("" = the first one;
+    // "__all__" = every account).
     defaultBankId: "", defaultTermsPresetId: "",
     units: ["pcs", "kg", "set", "box", "m", "ft", "litre", "bundle"]
   };
@@ -161,8 +162,41 @@ const renderBusinessForm = (existing, onSave) => {
   wrap.appendChild(el("div", { class: "row" }, [
     inputField("Email", "email", data),
     inputField("Authorized Signatory", "signatory", data),
-    inputField("Short Code", "shortCode", data, { hint: "For document numbers, e.g., DPI" }),
+    inputField("Short code", "shortCode", data, { hint: "Fills {BIZ} in document number patterns (Numbering & tax), e.g. DPI" }),
   ]));
+  // VAT registration decides whether documents carry VAT at all.
+  if (data.vatRegistered === undefined) data.vatRegistered = true;
+  wrap.appendChild(checkboxField("VAT-registered business", "vatRegistered", data));
+  wrap.appendChild(el("div", { class: "hint", style: { margin: "-4px 0 10px" } },
+    "Untick if you have a PAN but no VAT registration: new documents carry no VAT, and invoices are titled INVOICE instead of TAX INVOICE. Documents already saved don't change."));
+
+  // Other addresses: a branch, a factory, a second shop. Each document can
+  // pick which one it shows.
+  wrap.appendChild(el("h3", { class: "form-section-title", style: { marginTop: "16px" } }, "Other addresses"));
+  if (!Array.isArray(data.locations)) data.locations = [];
+  const locList = el("div");
+  const drawLocs = () => {
+    locList.innerHTML = "";
+    if (!data.locations.length) locList.appendChild(el("div", { class: "hint", style: { marginBottom: "8px" } }, "Only the main address above. Add another if you trade from more than one place."));
+    data.locations.forEach((l, i) => {
+      const card = el("div", { class: "loc-card" });
+      const head = el("div", { class: "loc-card-head" });
+      head.appendChild(el("strong", {}, l.label || `Address ${i + 2}`));
+      head.appendChild(el("button", { type: "button", class: "btn-icon danger", title: "Remove this address", "aria-label": "Remove this address",
+        onclick: () => { data.locations.splice(i, 1); if (data.defaultLocationId === l.id) data.defaultLocationId = ""; drawLocs(); } }, ic("trash")));
+      card.appendChild(head);
+      card.appendChild(inputField("Name", "label", l, { placeholder: "e.g. Factory, Pokhara branch" }));
+      card.appendChild(el("div", { class: "row" }, [inputField("Address line 1", "address1", l), inputField("Address line 2", "address2", l)]));
+      card.appendChild(inputField("Phone", "phone", l, { hint: "Blank to use the main phone" }));
+      locList.appendChild(card);
+    });
+  };
+  drawLocs();
+  wrap.appendChild(locList);
+  wrap.appendChild(el("button", { class: "btn btn-secondary", type: "button", onclick: () => {
+    data.locations.push({ id: uid("loc"), label: "", address1: "", address2: "", phone: "" });
+    drawLocs();
+  } }, ic("plusCircle", "Add another address")));
     return wrap;
   };
   sections.branding = () => {
@@ -222,26 +256,78 @@ const renderBusinessForm = (existing, onSave) => {
   wrap.appendChild(sliderRow("Logo size", "logoScale", 1, 0.5, 2));
   wrap.appendChild(sliderRow("Signature size", "signScale", 1, 0.5, 2));
   wrap.appendChild(sliderRow("Stamp size", "stampScale", 1, 0.5, 2));
+  // How documents look: one of three designs, in a colour of your own.
+  wrap.appendChild(el("h3", { class: "form-section-title", style: { marginTop: "18px" } }, "Document design"));
+  const DESIGNS = [["classic", "Classic", "Coloured bars and boxed sections"], ["modern", "Modern", "Light lines, coloured headings"], ["compact", "Compact", "Smaller text, more rows per page"]];
+  const designRow = el("div", { class: "design-choices", role: "radiogroup", "aria-label": "Document design" });
+  const drawDesigns = () => {
+    designRow.innerHTML = "";
+    DESIGNS.forEach(([k, l, sub]) => {
+      const on = (data.docDesign || "classic") === k;
+      designRow.appendChild(el("button", { type: "button", role: "radio", "aria-checked": on ? "true" : "false", class: "design-choice" + (on ? " is-on" : ""),
+        onclick: () => { data.docDesign = k; drawDesigns(); } }, [el("span", { class: "design-sample design-sample-" + k }), el("strong", {}, l), el("span", {}, sub)]));
+    });
+  };
+  drawDesigns();
+  wrap.appendChild(designRow);
+  wrap.appendChild(el("h3", { class: "form-section-title", style: { marginTop: "14px" } }, "Document colour"));
+  const SWATCHES = [["#1F4E79", "Navy"], ["#166534", "Green"], ["#7F1D1D", "Maroon"], ["#0F766E", "Teal"], ["#1F2937", "Charcoal"], ["#C2410C", "Orange"]];
+  const swRow = el("div", { class: "swatch-row" });
+  const custom = el("input", { type: "color", "aria-label": "Pick any colour", value: data.docColor || "#1F4E79", oninput: (e) => { data.docColor = e.target.value; drawSw(); } });
+  const drawSw = () => {
+    swRow.innerHTML = "";
+    const cur = (data.docColor || "#1F4E79").toLowerCase();
+    SWATCHES.forEach(([c, n]) => swRow.appendChild(el("button", { type: "button", class: "swatch" + (cur === c.toLowerCase() ? " is-on" : ""), title: n, "aria-label": n,
+      style: { background: c }, onclick: () => { data.docColor = c; custom.value = c; drawSw(); } })));
+    swRow.appendChild(custom);
+    if (data.logo) swRow.appendChild(el("button", { type: "button", class: "btn btn-secondary", onclick: async () => {
+      const c = await colourFromImage(data.logo);
+      if (!c) { toast("Couldn't find a strong colour in the logo", "err"); return; }
+      data.docColor = c; custom.value = c; drawSw(); toast("Colour taken from your logo");
+    } }, "Use my logo's colour"));
+  };
+  drawSw();
+  wrap.appendChild(swRow);
+  wrap.appendChild(el("div", { class: "hint" }, "Applies to every document's preview, PDF and image, including ones already saved. Save, then open any document to see it."));
     return wrap;
   };
   sections.numbering = () => {
     const wrap = el("div");
   wrap.appendChild(el("div", { class: "row" }, [
     selectField("Currency", "currency", data, ["NPR", "USD", "INR", "EUR"]),
-    inputField("Default Tax Rate %", "taxRate", data, { type: "number" }),
+    data.vatRegistered === false ? el("div") : inputField("Standard VAT rate %", "taxRate", data, { type: "number", hint: "Same as Products → Standard VAT. Categories can set exceptions." }),
   ]));
-  wrap.appendChild(el("div", { class: "row" }, [
-    inputField("PI Number Format", "piFormat", data, { hint: "Tokens: {YYYY} {YY} {MM} {####} {BIZ}" }),
-    inputField("PO Number Format", "poFormat", data, { hint: "Tokens: {YYYY} {YY} {MM} {####} {BIZ}" }),
-  ]));
-  wrap.appendChild(el("div", { class: "row" }, [
-    inputField("Quotation Number Format", "qtFormat", data, { hint: "Tokens: {YYYY} {YY} {MM} {####} {BIZ}" }),
-  ]));
-  wrap.appendChild(el("div", { class: "row" }, [
-    inputField("Next PI Number", "nextPi", data, { type: "number" }),
-    inputField("Next PO Number", "nextPo", data, { type: "number" }),
-    inputField("Next Quotation Number", "nextQt", data, { type: "number" }),
-  ]));
+  // Document numbers. Each type shows the number its next document will get,
+  // worked out live from the pattern, so nobody has to decode {YYYY}{####}.
+  wrap.appendChild(el("h3", { class: "form-section-title", style: { marginTop: "16px" } }, "Document numbers"));
+  const tokenHelp = el("div", { class: "fmt-tokens" });
+  tokenHelp.appendChild(el("span", {}, "Build a pattern from:"));
+  [["{YYYY}", String(new Date().getFullYear())], ["{YY}", String(new Date().getFullYear()).slice(-2)],
+   ["{MM}", String(new Date().getMonth() + 1).padStart(2, "0")], ["{FY}", fiscalYearOf(today()) || "fiscal year"], ["{####}", "0001"], ["{BIZ}", "your short code"]]
+    .forEach(([t, ex]) => tokenHelp.appendChild(el("span", { class: "fmt-token" }, [el("code", {}, t), ` = ${ex}`])));
+  wrap.appendChild(tokenHelp);
+  wrap.appendChild(el("div", { class: "hint", style: { margin: "-6px 0 12px" } },
+    "A pattern with {FY} (Nepali fiscal year, from 1 Shrawan) starts again at 1 each new fiscal year — e.g. INV-{FY}-{####} gives INV-83/84-0001."));
+  const NUMBERED = [["PI", "Proforma invoice"], ["QT", "Quotation"], ["INV", "Tax invoice"], ["CN", "Credit note"], ["PO", "Purchase order"], ["DN", "Delivery note"], ["RCPT", "Payment receipt"]];
+  NUMBERED.forEach(([type, label]) => {
+    const cfg = numberingCfg(type);
+    if (!data[cfg.fmtKey]) data[cfg.fmtKey] = cfg.defaultFmt;
+    if (!data[cfg.seqKey]) data[cfg.seqKey] = 1;
+    const example = el("div", { class: "fmt-example", "aria-live": "polite" });
+    const draw = () => {
+      const n = formatDocNumber(data[cfg.fmtKey] || cfg.defaultFmt, nextSeqFor({ ...data, [cfg.seqKey]: Math.max(1, parseInt(data[cfg.seqKey], 10) || 1) }, type), today(), data.shortCode || "");
+      example.textContent = "";
+      example.appendChild(document.createTextNode("Next: "));
+      example.appendChild(el("strong", {}, n));
+    };
+    const fmtF = inputField(`${label} pattern`, cfg.fmtKey, data, { placeholder: cfg.defaultFmt, onInput: draw });
+    fmtF.appendChild(example);
+    const nextF = inputField("Next number", cfg.seqKey, data, { type: "number", onInput: draw });
+    wrap.appendChild(el("div", { class: "row pair fmt-row" }, [fmtF, nextF]));
+    draw();
+    // The short code changes {BIZ}; redraw when it does.
+    wrap.addEventListener("focusin", draw);
+  });
     return wrap;
   };
   sections.terms = () => {
@@ -331,6 +417,16 @@ const renderBusinessForm = (existing, onSave) => {
   namedBox.appendChild(saveRow);
   termsBox.appendChild(namedBox);
   wrap.appendChild(termsBox);
+  // Different terms for one kind of document (quotations, say).
+  if (!data.typeTerms || typeof data.typeTerms !== "object") data.typeTerms = {};
+  const perType = el("details", { class: "type-terms" });
+  const filledTypes = Object.keys(data.typeTerms).filter(k => String(data.typeTerms[k] || "").trim());
+  if (filledTypes.length) perType.open = true;
+  perType.appendChild(el("summary", {}, "Different terms for one document type" + (filledTypes.length ? ` (${filledTypes.length} set)` : "")));
+  perType.appendChild(el("div", { class: "hint", style: { margin: "6px 0 8px" } }, "Leave a box empty to use the default terms above."));
+  [["PI", "Proforma invoice"], ["QT", "Quotation"], ["INV", "Tax invoice"], ["PO", "Purchase order"], ["DN", "Delivery note"]]
+    .forEach(([t, l]) => perType.appendChild(inputField(l, t, data.typeTerms, { textarea: true, rows: 3, placeholder: "Default terms" })));
+  wrap.appendChild(perType);
     return wrap;
   };
   sections.units = () => {
@@ -405,7 +501,6 @@ const renderBusinessForm = (existing, onSave) => {
   // Bank accounts — repeatable list (a business can have several accounts across banks).
   // A filled-in account collapses into a compact row; only one expands at a time.
   const banksBox = el("div", { class: "field" });
-  banksBox.appendChild(el("label", {}, "Bank Accounts"));
   const banksList = el("div");
   const isBankFilled = (b) => !!(String(b.bankName || "").trim() || String(b.accountNumber || "").trim());
   const maskAcct = (n) => { const s = String(n || "").trim(); return s.length > 4 ? "•••• " + s.slice(-4) : s; };
@@ -418,18 +513,19 @@ const renderBusinessForm = (existing, onSave) => {
     defaultBankBox.innerHTML = "";
     const filled = data.banks.filter(isBankFilled);
     if (!filled.length) return;
-    if (data.defaultBankId && !filled.some(b => b.id === data.defaultBankId)) data.defaultBankId = "";
-    defaultBankBox.appendChild(el("label", {}, "Default account on new documents"));
-    const sel = el("select", { onchange: (e) => data.defaultBankId = e.target.value });
-    sel.appendChild(el("option", { value: "" }, "All accounts"));
+    // No choice yet (or the chosen account was removed): the first account.
+    if (data.defaultBankId !== ALL_BANKS && !filled.some(b => b.id === data.defaultBankId)) data.defaultBankId = filled[0].id;
+    defaultBankBox.appendChild(el("label", { for: "default-bank" }, "Account shown on documents"));
+    const sel = el("select", { id: "default-bank", onchange: (e) => data.defaultBankId = e.target.value });
     filled.forEach(b => {
       const o = el("option", { value: b.id }, [b.bankName, maskAcct(b.accountNumber)].filter(Boolean).join(" — ") || "Bank account");
       if (data.defaultBankId === b.id) o.selected = true;
       sel.appendChild(o);
     });
+    if (filled.length > 1) sel.appendChild(el("option", { value: ALL_BANKS, selected: data.defaultBankId === ALL_BANKS }, "All accounts"));
     defaultBankBox.appendChild(sel);
-    defaultBankBox.appendChild(el("div", { style: { fontSize: "11px", color: "var(--muted)", marginTop: "4px" } },
-      "Banking details are shown by default; you can switch accounts or hide them on any document."));
+    defaultBankBox.appendChild(el("div", { class: "hint" },
+      "Every document shows this account unless you pick another one on that document."));
   };
 
   const renderBanksList = () => {
@@ -438,18 +534,20 @@ const renderBusinessForm = (existing, onSave) => {
       banksList.appendChild(el("div", { style: { fontSize: "12px", color: "var(--muted)", marginBottom: "8px" } }, "No bank accounts added yet."));
     }
     data.banks.forEach((b, idx) => {
-      const expanded = expandedId === b.id || !isBankFilled(b);
+      const expanded = expandedId === b.id;
       if (!expanded) {
         // Collapsed summary row.
         const row = el("div", { class: "list-item" });
         const info = el("div", { class: "info", style: { cursor: "pointer" }, onclick: () => { expandedId = b.id; renderBanksList(); } });
-        info.appendChild(el("div", { class: "name" }, b.bankName || "Bank account"));
+        info.appendChild(el("div", { class: "name" }, b.bankName || "Bank account (not filled in)"));
         info.appendChild(el("div", { class: "sub" }, [maskAcct(b.accountNumber), b.accountName].filter(Boolean).join(" • ") || "Tap to edit"));
         row.appendChild(info);
-        const actions = el("div", { class: "actions" });
-        actions.appendChild(el("button", { class: "btn-icon", type: "button", title: "Edit", onclick: () => { expandedId = b.id; renderBanksList(); } }, ic("edit")));
-        actions.appendChild(el("button", { class: "btn-icon danger", type: "button", title: "Remove", onclick: () => { data.banks.splice(idx, 1); renderBanksList(); } }, ic("trash")));
-        row.appendChild(actions);
+        const move = (to) => { const [x] = data.banks.splice(idx, 1); data.banks.splice(to, 0, x); renderBanksList(); };
+        const more = [{ label: "Show payment QR", icon: "eye", onclick: () => openBankQRTest(b, data) }];
+        if (idx > 0) more.push({ label: "Move up", icon: "upload", onclick: () => move(idx - 1) });
+        if (idx < data.banks.length - 1) more.push({ label: "Move down", icon: "download", onclick: () => move(idx + 1) });
+        more.push({ label: "Remove", icon: "trash", danger: true, onclick: () => { data.banks.splice(idx, 1); renderBanksList(); } });
+        row.appendChild(rowActions(b.bankName || "bank account", { label: "Edit", icon: "edit", onclick: () => { expandedId = b.id; renderBanksList(); } }, more));
         banksList.appendChild(row);
         return;
       }
@@ -457,10 +555,8 @@ const renderBusinessForm = (existing, onSave) => {
       const hdr = el("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "6px" } });
       hdr.appendChild(el("div", { style: { fontSize: "12px", fontWeight: 700, color: "var(--primary)" } }, `Bank account ${idx + 1}`));
       const hdrActions = el("div", { style: { display: "flex", gap: "4px" } });
-      if (isBankFilled(b)) {
-        hdrActions.appendChild(el("button", { class: "btn-icon", type: "button", title: "Collapse", onclick: () => { expandedId = null; renderBanksList(); } }, "✓ Done"));
-      }
-      hdrActions.appendChild(el("button", { class: "btn-icon danger", type: "button", title: "Remove", onclick: () => { data.banks.splice(idx, 1); renderBanksList(); } }, ic("trash")));
+      hdrActions.appendChild(el("button", { class: "btn-icon danger", type: "button", title: "Remove this account", "aria-label": "Remove this account",
+        onclick: () => { data.banks.splice(idx, 1); expandedId = null; renderBanksList(); } }, ic("trash")));
       hdr.appendChild(hdrActions);
       card.appendChild(hdr);
       const bankNameField = inputField("Bank Name", "bankName", b);
@@ -499,6 +595,18 @@ const renderBusinessForm = (existing, onSave) => {
       qrChip.appendChild(qrCb);
       qrChip.appendChild(el("span", {}, "Show QR code for this account on documents"));
       card.appendChild(qrChip);
+      // Done folds the account back into its one-line summary. One left
+      // completely empty isn't kept.
+      const doneBar = el("div", { class: "bank-done-bar" });
+      doneBar.appendChild(el("button", { class: "btn btn-primary", type: "button", onclick: () => {
+        if (!isBankFilled(b)) {
+          data.banks.splice(data.banks.indexOf(b), 1);
+          toast("Empty account removed");
+        }
+        expandedId = null;
+        renderBanksList();
+      } }, "Done"));
+      card.appendChild(doneBar);
       banksList.appendChild(card);
     });
     renderDefaultBank();
@@ -513,12 +621,35 @@ const renderBusinessForm = (existing, onSave) => {
     renderBanksList();
   }}, "+ Add bank account"));
   wrap.appendChild(banksBox);
+  wrap.appendChild(renderWalletSettings(data));
+  wrap.appendChild(renderQRSettings(data));
+    return wrap;
+  };
+  sections.printing = () => {
+    const wrap = el("div");
+  const cp = el("div", { class: "field" });
+  cp.appendChild(el("label", { for: "print-copies" }, "Copies of a tax invoice or credit note"));
+  const cpSel = el("select", { id: "print-copies", onchange: (e) => data.printCopies = Number(e.target.value) });
+  [[1, "1 — Original only"], [2, "2 — Original (buyer) and Duplicate (seller)"], [3, "3 — Original, Duplicate and Triplicate (office)"]]
+    .forEach(([v, l]) => cpSel.appendChild(el("option", { value: v, selected: copiesFor(data) === v }, l)));
+  cp.appendChild(cpSel);
+  wrap.appendChild(cp);
+  if (data.markReprints === undefined) data.markReprints = true;
+  wrap.appendChild(checkboxField('Mark every later print "Copy of original — print 2, 3…"', "markReprints", data));
+  wrap.appendChild(el("div", { class: "hint", style: { margin: "-4px 0 10px" } },
+    "The first print of each tax invoice or credit note gives the set of copies above, each labelled. Prints are counted on the document. PDFs and WhatsApp images aren't marked. Check your tax office's rules for how many copies you must keep."));
+  const tw = el("div", { class: "field" });
+  tw.appendChild(el("label", { for: "thermal-width" }, "Receipt (roll) printer"));
+  const twSel = el("select", { id: "thermal-width", onchange: (e) => data.thermalWidth = e.target.value });
+  [["", "None"], ["80", "80 mm roll"], ["58", "58 mm roll"]].forEach(([v, l]) => twSel.appendChild(el("option", { value: v, selected: (thermalWidth(data) || "") === v }, l)));
+  tw.appendChild(twSel);
+  tw.appendChild(el("div", { class: "hint" }, "Adds a \"Receipt printer\" button to payment receipts and documents. Pick the receipt printer in the print window that opens."));
+  wrap.appendChild(tw);
     return wrap;
   };
   sections.docdefaults = () => {
     const wrap = el("div");
-  wrap.appendChild(el("div", { class: "card-title", style: { marginTop: "16px", fontSize: "13px" } }, "Document defaults"));
-  wrap.appendChild(inputField("Save folder name (optional)", "saveFolder", data, { placeholder: "e.g. DeepJyoti Invoices", hint: "Downloads are saved as [this folder]/filename.pdf inside your browser's Downloads — works automatically in Chrome/Edge. Leave blank to save directly in Downloads." }));
+  wrap.appendChild(inputField("Folder inside Downloads (optional)", "saveFolder", data, { placeholder: "e.g. Invoices", hint: "Used when no Save location is chosen: files go to Downloads/[this folder]/. Leave blank to save straight into Downloads." }));
   wrap.appendChild(el("div", { style: { fontWeight: 600, fontSize: "13px", margin: "12px 0 6px", color: "var(--primary)" } }, "Validity / expiry defaults"));
   wrap.appendChild(el("div", { class: "row" }, [
     inputField("PI Validity (days)", "piValidityDays", data, { type: "number", hint: "Expiration Date on new PIs" }),
@@ -526,6 +657,19 @@ const renderBusinessForm = (existing, onSave) => {
     inputField("PO Delivery (days)", "poValidityDays", data, { type: "number", hint: "Delivery By on new POs" }),
   ]));
   wrap.appendChild(inputField("Default Ship Date text", "defaultShipNote", data, { hint: "Pre-filled on new documents" }));
+  wrap.appendChild(el("h3", { class: "form-section-title", style: { marginTop: "16px" } }, "Payment"));
+  wrap.appendChild(inputField("Tax invoices due after (days)", "invDueDays", data, { type: "number", placeholder: "0" }));
+  wrap.appendChild(el("div", { class: "hint", style: { margin: "-6px 0 10px" } }, "Sets a payment due date on new tax invoices. 0 for none. Unpaid invoices past it show on the Dashboard."));
+  wrap.appendChild(el("h3", { class: "form-section-title", style: { marginTop: "16px" } }, "Dates on documents"));
+  const ds = el("div", { class: "field" });
+  ds.appendChild(el("label", { for: "date-style" }, "Show dates as"));
+  const dsSel = el("select", { id: "date-style", onchange: (e) => data.dateStyle = e.target.value });
+  const sample = today();
+  [["ad", `A.D. only — ${docDate(sample, { dateStyle: "ad" })}`], ["bs", `B.S. only — ${docDate(sample, { dateStyle: "bs" })}`], ["both", `Both — ${docDate(sample, { dateStyle: "both" })}`]]
+    .forEach(([v, l]) => dsSel.appendChild(el("option", { value: v, selected: (data.dateStyle || "ad") === v }, l)));
+  ds.appendChild(dsSel);
+  ds.appendChild(el("div", { class: "hint" }, "B.S. dates are worked out up to 2088 B.S. (April 2032); after that documents show the A.D. date."));
+  wrap.appendChild(ds);
     return wrap;
   };
 
@@ -589,7 +733,8 @@ const BIZ_SECTIONS = [
   { key: "numbering",   icon: "hash",      title: "Numbering & tax",   desc: "Currency, tax rate, number formats" },
   { key: "terms",       icon: "doc",       title: "Terms of sale",     desc: "Default terms printed on documents" },
   { key: "banks",       icon: "bank",      title: "Bank accounts",     desc: "Accounts and payment QR codes" },
-  { key: "docdefaults", icon: "settings",  title: "Document defaults", desc: "Validity periods, ship note, save folder" },
+  { key: "printing",    icon: "print",     title: "Printing", desc: "Copies, reprint marks, receipt printer" },
+  { key: "docdefaults", icon: "settings",  title: "Document defaults", desc: "Validity, due days, dates, save folder" },
 ];
 
 // Full Settings popup — sidebar of every settings section on the left,
@@ -600,22 +745,124 @@ const SETTINGS_NAV = [
     { key: "appearance", icon: "moon", title: "Appearance", desc: "Light or dark, text size, app colour" },
     { key: "savefolder", icon: "folder", title: "Save location", desc: "Where PDFs and backups land" },
     { key: "data",       icon: "save",   title: "Data & backup", desc: "CSV export, JSON backup, delete business" },
+    { key: "applock",    icon: "lock",   title: "App lock", desc: "A PIN when the app opens" },
   ]},
 ];
 
 let settingsActiveKey = "identity";
 // Opens one settings section as its own popup on top of the Settings modal —
 // used on mobile so picking a section doesn't mean scrolling down to it.
-const openSettingsSectionPopup = (it, sections, biz) => {
+// On a phone each section is its own page. Business details (name, banks,
+// numbering…) save from there with "Save"; the device sections (appearance,
+// save folder, data) apply as you change them, so they only need "Done".
+// The QR exactly as documents print it (without an amount), big enough to
+// scan from the screen with your own banking app.
+const openBankQRTest = (b, biz) => {
+  const wrap = el("div", { class: "qr-test" });
+  const text = bankQRText(b, {}, biz);
+  if (!text) {
+    wrap.appendChild(el("p", {}, "This account can't make a payment QR yet. It needs the account name, the account number, and the bank chosen under \"Bank (for payment QR)\"."));
+  } else {
+    const logo = biz.qrLogo !== false ? (biz.logo || "") : "";
+    wrap.appendChild(makeQRImg(text, 260, "L", "Payment QR for " + (b.bankName || "this account"), { logo }));
+    wrap.appendChild(el("p", {}, "Scan it with your own banking or wallet app. Before paying, it should show:"));
+    const ul = el("ul", { class: "qr-test-list" });
+    [["Name", b.accountName], ["Account", b.accountNumber], ["Bank", bankNameFromCode(b.bankCode || b.swift) || b.bankName]]
+      .forEach(([k, v]) => ul.appendChild(el("li", {}, [el("span", {}, k), el("strong", {}, v || "—")])));
+    wrap.appendChild(ul);
+    wrap.appendChild(el("p", { class: "hint" }, "If anything differs, fix the account before sending documents. Save first if you just changed it."));
+  }
+  openModal("Payment QR — " + (b.bankName || "bank account"), wrap, { guard: false });
+};
+
+// Wallets (eSewa, Khalti, Fonepay…): number and name print under Banking
+// details, with the wallet's own QR picture. The picture is the one the wallet
+// app gives you — the app doesn't make wallet QRs itself, since each wallet's
+// format is its own.
+const WALLET_PROVIDERS = ["eSewa", "Khalti", "Fonepay", "IME Pay", "Other"];
+const renderWalletSettings = (data) => {
+  if (!Array.isArray(data.wallets)) data.wallets = [];
+  const box = el("section", { class: "form-section" });
+  box.appendChild(el("h3", { class: "form-section-title" }, "Wallets"));
+  box.appendChild(el("div", { class: "hint", style: { marginBottom: "8px" } },
+    "eSewa, Khalti, Fonepay and the like. Upload the QR from your wallet app (screenshot of “My QR”), and it prints next to the wallet number."));
+  const list = el("div");
+  const draw = () => {
+    list.innerHTML = "";
+    data.wallets.forEach((w, i) => {
+      const card = el("div", { class: "loc-card" });
+      const head = el("div", { class: "loc-card-head" });
+      head.appendChild(el("strong", {}, w.provider || "Wallet"));
+      head.appendChild(el("button", { type: "button", class: "btn-icon danger", title: "Remove this wallet", "aria-label": "Remove this wallet",
+        onclick: () => { data.wallets.splice(i, 1); draw(); } }, ic("trash")));
+      card.appendChild(head);
+      card.appendChild(el("div", { class: "row pair" }, [
+        selectField("Wallet", "provider", w, WALLET_PROVIDERS, { onChange: () => draw() }),
+        inputField("Wallet ID / number", "number", w, { placeholder: "e.g. 98XXXXXXXX" }),
+      ]));
+      card.appendChild(inputField("Name on the wallet", "name", w));
+      const qf = el("div", { class: "field" });
+      qf.appendChild(el("label", {}, "Wallet QR (picture)"));
+      const prev = el("img", { class: "wallet-qr-prev", alt: "Wallet QR", src: w.qr || "", style: { display: w.qr ? "block" : "none" } });
+      qf.appendChild(el("input", { type: "file", accept: "image/*", onchange: (e) => pickImage(e, (url) => { w.qr = url; prev.src = url; prev.style.display = "block"; }) }));
+      qf.appendChild(prev);
+      if (w.qr) qf.appendChild(el("button", { type: "button", class: "li-note-reset", onclick: () => { w.qr = ""; draw(); } }, "Remove picture"));
+      card.appendChild(qf);
+      if (w.show === undefined) w.show = true;
+      card.appendChild(checkboxField("Show this wallet on documents", "show", w));
+      list.appendChild(card);
+    });
+  };
+  draw();
+  box.appendChild(list);
+  box.appendChild(el("button", { class: "btn btn-secondary", type: "button", onclick: () => {
+    data.wallets.push({ id: uid("wallet"), provider: "eSewa", number: "", name: "", qr: "", show: true });
+    draw();
+  } }, ic("plusCircle", "Add a wallet")));
+  return box;
+};
+
+// The strongest colour in an image (the logo): its most common saturated,
+// mid-dark colour. Pale and grey pixels are ignored; null if there is none.
+const colourFromImage = (src) => new Promise((resolve) => {
+  const img = new Image();
+  img.onload = () => {
+    try {
+      const c = document.createElement("canvas"); c.width = c.height = 48;
+      const x = c.getContext("2d"); x.drawImage(img, 0, 0, 48, 48);
+      const px = x.getImageData(0, 0, 48, 48).data, counts = new Map();
+      for (let i = 0; i < px.length; i += 4) {
+        const [r, g, b, a] = [px[i], px[i + 1], px[i + 2], px[i + 3]];
+        const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+        if (a < 200 || mx - mn < 50 || mx > 235 || mx < 40) continue;
+        const key = [r, g, b].map(v => Math.round(v / 24) * 24).join(",");
+        counts.set(key, (counts.get(key) || 0) + 1);
+      }
+      const best = [...counts.entries()].sort((a, b) => b[1] - a[1])[0];
+      if (!best) { resolve(null); return; }
+      // Darken a little so white text on it stays readable.
+      const [r, g, b] = best[0].split(",").map(v => Math.min(255, Math.round(Number(v) * 0.78)));
+      resolve("#" + [r, g, b].map(v => v.toString(16).padStart(2, "0")).join(""));
+    } catch (e) { resolve(null); }
+  };
+  img.onerror = () => resolve(null);
+  img.src = src;
+});
+
+const openSettingsSectionPopup = (it, sections, biz, save) => {
   const wrap = el("div");
-  if (sections[it.key]) wrap.appendChild(sections[it.key]());
+  const isBusiness = !!sections[it.key];
+  if (isBusiness) wrap.appendChild(sections[it.key]());
   else if (it.key === "appearance") wrap.appendChild(renderSettingsAppearance());
   else if (it.key === "savefolder") wrap.appendChild(renderSettingsSaveFolder(biz));
   else if (it.key === "data") wrap.appendChild(renderSettingsData(biz));
-  const bar = el("div", { class: "action-bar" });
-  bar.appendChild(el("button", { class: "btn btn-primary btn-full", onclick: () => closeModal() }, "Done"));
-  wrap.appendChild(bar);
-  openModal(it.title, wrap, { page: true, guard: false });
+  else if (it.key === "applock") wrap.appendChild(renderSettingsAppLock());
+  const bar = el("div", { class: "modal-footer-bar" });
+  bar.appendChild(el("button", { class: "btn btn-primary", onclick: () => {
+    if (isBusiness) { if (save()) closeModal(); }
+    else closeModal();
+  } }, isBusiness ? "Save" : "Done"));
+  openModal(it.title, wrap, { page: true, guard: false, footer: bar });
 };
 
 const openSettingsModal = () => {
@@ -623,6 +870,23 @@ const openSettingsModal = () => {
   if (!biz) return;
   const form = renderBusinessForm(biz, () => {});
   const sections = form._sections, data = form._data;
+  // What was last saved, so Close can tell whether anything changed — an
+  // account added or removed counts, not only typing.
+  const settingsPrint = (d) => { const { saveFolderDisplayName, ...rest } = d; return JSON.stringify(rest); };
+  let savedPrint = settingsPrint(data);
+  const saveSettings = () => {
+    if (!String(data.name || "").trim()) { toast("Business name required", "err"); return false; }
+    // The save folder is set and cleared live from its own section, so the copy
+    // taken when Settings opened is stale for it — never write it back.
+    const { saveFolderDisplayName, ...changes } = data;
+    // A copy, so later edits in the still-open form (removing an account,
+    // say) do not reach the saved business until Save is pressed again.
+    Object.assign(biz, JSON.parse(JSON.stringify(changes)));
+    saveDB();
+    savedPrint = settingsPrint(data);
+    toast("Settings saved");
+    return true;
+  };
 
   const shell = el("div", { class: "settings-shell" });
 
@@ -636,7 +900,7 @@ const openSettingsModal = () => {
         class: "settings-side-item" + (it.key === settingsActiveKey ? " active" : ""),
         onclick: () => {
           if (window.matchMedia && window.matchMedia("(max-width: 720px)").matches) {
-            openSettingsSectionPopup(it, sections, biz);
+            openSettingsSectionPopup(it, sections, biz, saveSettings);
           } else {
             settingsActiveKey = it.key; drawContent(); refreshSidebar();
           }
@@ -673,6 +937,8 @@ const openSettingsModal = () => {
       content.appendChild(renderSettingsSaveFolder(biz));
     } else if (settingsActiveKey === "data") {
       content.appendChild(renderSettingsData(biz));
+    } else if (settingsActiveKey === "applock") {
+      content.appendChild(renderSettingsAppLock());
     }
   };
   drawContent();
@@ -685,16 +951,63 @@ const openSettingsModal = () => {
   const bar = el("div", { class: "modal-footer-bar" });
   bar.appendChild(el("button", { class: "btn btn-secondary", onclick: () => attemptClose() }, "Close"));
   bar.appendChild(el("button", { class: "btn btn-primary", onclick: () => {
-    if (!String(data.name || "").trim()) { toast("Business name required", "err"); return; }
-    // The save folder is set and cleared live from its own section, so the copy
-    // taken when Settings opened is stale for it — never write it back.
-    const { saveFolderDisplayName, ...changes } = data;
-    Object.assign(biz, changes);
-    saveDB(); closeModal(); render();
-    toast("Settings saved");
+    if (!saveSettings()) return;
+    closeModal(); render();
   } }, "Save changes"));
 
-  openModal("Settings", wrap, { page: true, settings: true, footer: bar });
+  // Its own address, so a refresh or a shared link reopens Settings.
+  openModal("Settings", wrap, { page: true, settings: true, footer: bar, hash: "#/settings",
+    isDirty: () => settingsPrint(data) !== savedPrint });
+  document.title = "Settings — PI & PO Maker";
+};
+
+// Payment QR: static or dynamic, and the logo in the middle. Kept on the
+// business, so every document from it follows the same choice.
+const renderQRSettings = (data) => {
+  if (!data.qrMode) data.qrMode = "static";
+  if (data.qrLogo === undefined) data.qrLogo = true;
+  const box = el("div", { class: "qr-settings" });
+  box.appendChild(el("h3", { class: "look-h" }, "Payment QR"));
+  const sample = el("div", { class: "qr-sample" });
+  const draw = () => {
+    group.innerHTML = "";
+    [["static", "Static", "Account only. The same QR on every document; the customer types the amount."],
+     ["dynamic", "Dynamic", "Adds each invoice's and proforma's amount and number. Bank apps that support it fill them in."]]
+      .forEach(([value, label, hint]) => {
+        const on = data.qrMode === value;
+        const b = el("button", { type: "button", role: "radio", "aria-checked": on ? "true" : "false", class: "qr-mode" + (on ? " active" : ""),
+          onclick: () => { data.qrMode = value; draw(); } });
+        b.appendChild(el("strong", {}, label));
+        b.appendChild(el("span", {}, hint));
+        group.appendChild(b);
+      });
+    // A sample built from the first account that can make a QR.
+    sample.innerHTML = "";
+    const acct = (data.banks || []).find(b => bankQRText(b));
+    if (!acct) { sample.appendChild(el("p", { class: "look-hint" }, "Add an account with its bank selected to see the QR here.")); return; }
+    const demo = { type: "INV", number: "SAMPLE-0001", totals: { total: 12345 } };
+    const text = bankQRText(acct, demo, data);
+    const img = makeQRImg(text, 128, "L", "Sample payment QR", { logo: data.qrLogo !== false ? data.logo : "" });
+    if (img) sample.appendChild(img);
+    sample.appendChild(el("span", { class: "look-hint" }, data.qrMode === "dynamic"
+      ? ((data.currency || "NPR") === "NPR"
+        ? `Sample for an invoice of NPR ${fmt(12345)}. Test it with your own banking app before relying on it.`
+        : "Dynamic QRs carry rupee amounts only, so documents in other currencies keep the static QR.")
+      : "Same code on every document."));
+  };
+  const group = el("div", { class: "qr-modes", role: "radiogroup", "aria-label": "Payment QR type" });
+  box.appendChild(group);
+  const logoRow = el("label", { class: "chip-check", style: { width: "auto", marginTop: "10px" } });
+  const cb = el("input", { type: "checkbox" });
+  cb.checked = data.qrLogo !== false;
+  cb.disabled = !data.logo;
+  cb.addEventListener("change", (e) => { data.qrLogo = e.target.checked; draw(); });
+  logoRow.appendChild(cb);
+  logoRow.appendChild(el("span", {}, data.logo ? "Put our logo in the middle of the QR" : "Put our logo in the middle of the QR (add a logo first, under Logo & signature)"));
+  box.appendChild(logoRow);
+  box.appendChild(sample);
+  draw();
+  return box;
 };
 
 // Light, dark, or the device's own setting. Applies at once; it is a choice for
@@ -779,6 +1092,15 @@ const renderSettingsSaveFolder = (biz) => {
 
 const renderSettingsData = (biz) => {
   const dc = el("div");
+  const rf = el("div", { class: "field" });
+  rf.appendChild(el("label", { for: "backup-every" }, "Remind me to back up"));
+  const rs = el("select", { id: "backup-every", onchange: (e) => { setBackupReminderDays(Number(e.target.value)); toast("Saved"); } });
+  const curDays = backupReminderDays();
+  [[3, "Every 3 days"], [7, "Every week"], [14, "Every 2 weeks"], [30, "Every month"], [0, "Never"]]
+    .forEach(([v, l]) => rs.appendChild(el("option", { value: v, selected: v === curDays }, l)));
+  rf.appendChild(rs);
+  rf.appendChild(el("div", { class: "hint" }, "The Dashboard reminds you after this long, or after 10 new documents, since the last backup. Kept on this device."));
+  dc.appendChild(rf);
   dc.appendChild(el("div", { style: { fontSize: "12px", fontWeight: 600, color: "var(--muted)", margin: "2px 0 6px" } }, "Spreadsheets (CSV)"));
   const csvGrid = el("div", { style: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: "6px", marginBottom: "10px" } });
   csvGrid.appendChild(el("button", { class: "btn btn-secondary", style: { fontSize: "12px" }, onclick: exportProductsCSV }, ic("download", "Export products")));

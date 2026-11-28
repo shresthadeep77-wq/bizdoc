@@ -165,26 +165,89 @@ const bankNameFromCode = (code) => (NEPAL_BANK_CODES.find(([c]) => c === code) |
 // ecLevel matches the source generator ("L" for the bank payment format).
 // `alt` describes what scanning the code actually does — a screen reader user
 // gets no information at all from the image itself.
-const makeQRImg = (text, px = 96, ecLevel = "L", alt = "QR code") => {
+//
+// With opts.logo (an image data URL) the logo sits in the middle on a white
+// tile. That covers some of the code, so the code is made with the highest
+// error correction ("H", which survives about 30% damage) and the tile is kept
+// to 20% of the width — 4% of the area — well inside that. Checked with a
+// decoder at print size: reads down to about 3 pixels per module.
+const makeQRImg = (text, px = 96, ecLevel = "L", alt = "QR code", opts = {}) => {
   try {
-    const qr = window.__qrcode(0, ecLevel);
+    const logo = opts.logo || "";
+    const qr = window.__qrcode(0, logo ? (opts.ec || "H") : ecLevel);
     qr.addData(text);
     qr.make();
-    const count = qr.getModuleCount();
-    const cell = Math.max(2, Math.floor(px / (count + 2)));
-    const url = qr.createDataURL(cell, cell); // second arg = margin cells
-    return el("img", { src: url, alt, style: { width: px + "px", height: px + "px", display: "block" } });
+    const n = qr.getModuleCount(), quiet = 2;
+    // Drawn at 4× the shown size so it stays sharp in the PDF and on paper.
+    const cell = Math.max(2, Math.ceil(px * 4 / (n + quiet * 2)));
+    const size = cell * (n + quiet * 2);
+    const c = document.createElement("canvas");
+    c.width = c.height = size;
+    const g = c.getContext("2d");
+    g.fillStyle = "#fff"; g.fillRect(0, 0, size, size);
+    g.fillStyle = "#000";
+    for (let r = 0; r < n; r++) for (let k = 0; k < n; k++) {
+      if (qr.isDark(r, k)) g.fillRect((k + quiet) * cell, (r + quiet) * cell, cell, cell);
+    }
+    const img = el("img", { src: c.toDataURL("image/png"), alt, style: { width: px + "px", height: px + "px", display: "block" } });
+    if (logo) {
+      const li = new Image();
+      li.onload = () => {
+        const tile = Math.round(size * (opts.tile || 0.2)), pad = Math.round(tile * 0.1);
+        const x = Math.round((size - tile) / 2);
+        g.fillStyle = "#fff";
+        const r = Math.round(tile * 0.18);
+        g.beginPath();
+        g.moveTo(x + r, x); g.arcTo(x + tile, x, x + tile, x + tile, r); g.arcTo(x + tile, x + tile, x, x + tile, r);
+        g.arcTo(x, x + tile, x, x, r); g.arcTo(x, x, x + tile, x, r); g.closePath(); g.fill();
+        // Fit the logo inside the tile, keeping its shape.
+        const inner = tile - pad * 2;
+        // An SVG without width/height reports 0×0: treat it as square.
+        const lw = li.naturalWidth || li.width || inner, lh = li.naturalHeight || li.height || inner;
+        const ratio = Math.min(inner / lw, inner / lh);
+        const w = lw * ratio, h = lh * ratio;
+        g.drawImage(li, x + pad + (inner - w) / 2, x + pad + (inner - h) / 2, w, h);
+        img.src = c.toDataURL("image/png");
+      };
+      li.src = logo;
+    }
+    return img;
   } catch (e) { return null; }
 };
 // Payload encoded into a bank's payment QR. Exact JSON shape the wallet scanner
 // expects: {accountNumber, accountName, bankCode}. bankCode is the SWIFT/BIC.
 // Returns "" when the required fields aren't present, so no QR is drawn.
-const bankQRText = (b) => {
+//
+// Static (the default): the account only — the same code on every document.
+// Dynamic: this document's amount and number are added as "amount" and
+// "remarks". Banking apps that read those fill them in for the customer; an
+// app that doesn't still opens the account. Only for documents that ask to be
+// paid (tax invoices and proformas) and that have a total.
+const DYNAMIC_QR_TYPES = ["INV", "PI"];
+const bankQRText = (b, d, biz) => {
   const bankCode = (b.bankCode || b.swift || "").trim();
   if (!b.accountNumber || !b.accountName || !bankCode) return "";
-  return JSON.stringify({
+  const payload = {
     accountNumber: b.accountNumber,
     accountName: b.accountName,
     bankCode: bankCode
-  });
+  };
+  const amt = qrAmountFor(d, biz);
+  if (amt) {
+    payload.amount = amt;
+    // The number already says what it is when it starts with letters (INV-2026-0001).
+    payload.remarks = (/^[A-Za-z]/.test(d.number || "") ? String(d.number) : `${d.type} ${d.number}`).slice(0, 30);
+  }
+  return JSON.stringify(payload);
+};
+// The amount a dynamic QR carries for this document, or 0 for none. Rupees
+// only: a bank app reads the amount as NPR, so a USD invoice keeps a static QR.
+const qrAmountFor = (d, biz) => {
+  if (!d || !biz || biz.qrMode !== "dynamic" || !DYNAMIC_QR_TYPES.includes(d.type)) return 0;
+  if ((d.currency || biz.currency || "NPR") !== "NPR") return 0;
+  let t = Number(d.totals && d.totals.total) || 0;
+  // A saved tax invoice asks for what is still owed, after payments and
+  // credit notes — never the full total once part of it has been paid.
+  if (d.id && d.type === "INV" && typeof balanceDue === "function") t = balanceDue(d);
+  return t > 0 ? Math.round(t * 100) / 100 : 0;
 };

@@ -1,4 +1,33 @@
 // ==================== DOCUMENTS ====================
+// Days a tax invoice is past its due date (0 when not due, paid or cancelled).
+const invoiceOverdueDays = (d) => {
+  if (!d || d.type !== "INV" || !d.dueDate || d.status === "Cancelled" || d.status === "Draft" || balanceDue(d) <= 0) return 0;
+  const days = Math.floor((parseLocalDate(today()) - parseLocalDate(d.dueDate)) / 86400000);
+  return days > 0 ? days : 0;
+};
+// The five kinds of document, in the order people make them most, with a
+// one-line hint. Shared by the Dashboard grid and the "New document" chooser.
+const NEW_DOC_CHOICES = [
+  ["PI", "Proforma invoice", "Quote to pay against"],
+  ["QT", "Quotation", "Valid for set days"],
+  ["INV", "Tax invoice", "With VAT"],
+  ["PO", "Purchase order", "To a supplier"],
+  ["DN", "Delivery note", "Prices hidden"],
+];
+const openNewDocChooser = () => {
+  const list = el("div", { class: "newdoc-list" });
+  NEW_DOC_CHOICES.forEach(([type, label, hint]) => {
+    const b = el("button", { class: "newdoc-opt", type: "button", onclick: () => { closeModal(); startNewDoc(type); } });
+    b.appendChild(el("span", { class: "newdoc-art" }, icon3d(DOC_TYPE_ICON3D[type], 36)));
+    const t = el("span", { class: "newdoc-text" });
+    t.appendChild(el("span", { class: "newdoc-label" }, label));
+    t.appendChild(el("span", { class: "newdoc-hint" }, hint));
+    b.appendChild(t);
+    list.appendChild(b);
+  });
+  openModal("New document", list, { guard: false });
+};
+
 const renderDocuments = () => {
   const wrap = el("div");
   const anyDocs = bizDocs().length > 0;
@@ -8,27 +37,23 @@ const renderDocuments = () => {
     wrap.appendChild(search);
   }
 
-  // Once there are documents this is a compact "new" row above the list. With
-  // none, the empty state below carries the same three buttons with full names,
-  // so a first-time screen isn't two rows of the same thing.
-  if (anyDocs) {
-    const newDocRow = el("div", { style: { display: "flex", gap: "8px", flexWrap: "wrap", marginBottom: "12px" } });
-    newDocRow.appendChild(el("button", { class: "btn btn-primary", onclick: () => startNewDoc("PI") }, "+ PI"));
-    newDocRow.appendChild(el("button", { class: "btn btn-secondary", onclick: () => startNewDoc("PO") }, "+ PO"));
-    newDocRow.appendChild(el("button", { class: "btn btn-secondary", onclick: () => startNewDoc("QT") }, "+ QT"));
-    wrap.appendChild(newDocRow);
-  }
+  // New documents start from the round + button, like customers and products:
+  // it offers all five kinds by their full names.
+  wrap.appendChild(el("button", { class: "fab", type: "button", "aria-label": "New document", title: "New document", onclick: openNewDocChooser }, "+"));
 
+  const list = bizDocs().filter(d => docTypeFilter === "All" || d.type === docTypeFilter).slice().reverse();
+  // The type filter and Select share one line.
+  const tools = el("div", { class: "list-tools" });
   if (anyDocs) {
-    const filterRow = el("div", { class: "row", style: { marginBottom: "12px" } });
     const typeF = el("select", { "aria-label": "Filter by document type", onchange: (e) => { docTypeFilter = e.target.value; render(); } });
     ["All", ...Object.keys(DOC_TYPES)].forEach(t => typeF.appendChild(el("option", { value: t, selected: t === docTypeFilter }, t === "All" ? "All types" : DOC_TYPES[t].label)));
     typeF.value = docTypeFilter;
-    filterRow.appendChild(typeF);
-    wrap.appendChild(filterRow);
+    tools.appendChild(typeF);
   }
-
-  const list = bizDocs().filter(d => docTypeFilter === "All" || d.type === docTypeFilter).slice().reverse();
+  if (!bulkActive("doc") && list.length) {
+    tools.appendChild(el("button", { class: "btn btn-secondary", onclick: () => bulkToggleMode("doc") }, ic("checkSquare", "Select")));
+  }
+  if (tools.childNodes.length) wrap.appendChild(tools);
   if (bulkActive("doc")) {
     wrap.appendChild(bulkBar("doc",
       () => [...document.querySelectorAll("#doc-list .list-item")]
@@ -43,22 +68,15 @@ const renderDocuments = () => {
           },
           () => { db.documents.push(...snapshot); });
       }));
-  } else if (list.length) {
-    const selRow = el("div", { style: { marginBottom: "12px" } });
-    selRow.appendChild(el("button", { class: "btn btn-secondary", onclick: () => bulkToggleMode("doc") }, ic("checkSquare", "Select")));
-    wrap.appendChild(selRow);
   }
 
-  const listCt = el("div", { id: "doc-list" });
+  const listCt = el("div", { id: "doc-list", class: list.length ? "list-table" : "" });
+  if (list.length) listCt.appendChild(listHead("Document", [["Customer", "d-cust"], ["Date", "d-date"], ["Total", "d-total num"]], "doc"));
   if (list.length === 0) {
     if (!anyDocs) {
       listCt.appendChild(emptyState("document", "No documents yet",
         "Pick what you want to create. A quotation can be converted into an invoice later without retyping it.",
-        { label: "+ New Proforma Invoice", onclick: () => startNewDoc("PI") }));
-      const more = el("div", { style: { display: "flex", justifyContent: "center", gap: "8px", flexWrap: "wrap", marginTop: "10px" } });
-      more.appendChild(el("button", { class: "btn btn-secondary", onclick: () => startNewDoc("QT") }, "+ New Quotation"));
-      more.appendChild(el("button", { class: "btn btn-secondary", onclick: () => startNewDoc("PO") }, "+ New Purchase Order"));
-      listCt.appendChild(more);
+        { label: "+ New document", onclick: openNewDocChooser }));
     } else {
       listCt.appendChild(emptyState(DOC_TYPE_ICON3D[docTypeFilter] || "search", `No ${DOC_TYPES[docTypeFilter].label.toLowerCase()}s yet`,
         "Nothing of this type. Switch the filter back to All types, or create one now.",
@@ -78,26 +96,31 @@ const renderDocListItem = (d) => {
   if (cbD) item.appendChild(cbD);
   const info = el("div", { class: "info", onclick: () => openDocPreview(d), style: { cursor: "pointer" } });
   const name = el("div", { class: "name" });
-  name.appendChild(document.createTextNode(`${DOC_TYPES[d.type].shortLabel} #${d.number}`));
-  const badge = el("span", { class: `status-badge st-${d.status}` }, d.status);
+  name.appendChild(document.createTextNode(`${docLabel(d)}`));
+  const late = invoiceOverdueDays(d);
+  const ps = payState(d);
+  const badge = late > 0 ? el("span", { class: "status-badge st-Overdue" }, "Overdue")
+    : ps === "part" && d.status !== "Draft" && d.status !== "Cancelled" ? el("span", { class: "status-badge st-Part" }, "Part paid")
+    : el("span", { class: `status-badge st-${d.status}` }, d.status);
   name.appendChild(badge);
   info.appendChild(name);
-  info.appendChild(el("div", { class: "sub" }, `${cust?.companyName || "—"} • ${d.date} • ${d.currency} ${fmt(d.totals?.total || 0)}`));
+  info.appendChild(el("div", { class: "sub li-sub" }, `${cust?.companyName || "—"} • ${d.date} • ${d.currency} ${fmt(d.totals?.total || 0)}`));
   item.appendChild(info);
-  const actions = el("div", { class: "actions" });
-  const label = `${DOC_TYPES[d.type].shortLabel} #${d.number}`;
-  const iconBtn = (name, glyph, onclick, danger) =>
-    el("button", { class: "btn-icon" + (danger ? " danger" : ""), type: "button",
-      title: name, "aria-label": `${name} ${label}`, onclick }, glyph);
-  actions.appendChild(iconBtn("Preview", ic("eye"), () => openDocPreview(d)));
-  actions.appendChild(iconBtn("Edit", ic("edit"), () => editDoc(d)));
-  actions.appendChild(iconBtn("Delete", ic("trash"), () => {
-    confirmModal(`Delete ${label}? You will have a few seconds to undo.`,
-      () => deleteWithUndo(label,
-        () => { track("document.deleted", { type: d.type }); db.documents = db.documents.filter(x => x.id !== d.id); },
-        () => { track("document.delete_undone", { type: d.type }); db.documents.push(d); }),
-      { title: `Delete ${DOC_TYPES[d.type].label}?`, confirmLabel: "Delete" });
-  }, true));
-  item.appendChild(actions);
+  item.appendChild(liCol(cust?.companyName, "d-cust"));
+  item.appendChild(liCol(d.date, "d-date"));
+  item.appendChild(liCol(DOC_TYPES[d.type].hidePrices ? "" : `${d.currency} ${fmt(d.totals?.total || 0)}`, "d-total num"));
+  const label = docLabel(d);
+  item.appendChild(rowActions(label,
+    { label: "Edit", icon: "edit", onclick: () => editDoc(d) },
+    [
+      { label: "Preview", icon: "eye", onclick: () => openDocPreview(d) },
+      { label: "Delete", icon: "trash", danger: true, onclick: () => {
+        confirmModal(`Delete ${label}? You will have a few seconds to undo.`,
+          () => deleteWithUndo(label,
+            () => { track("document.deleted", { type: d.type }); db.documents = db.documents.filter(x => x.id !== d.id); },
+            () => { track("document.delete_undone", { type: d.type }); db.documents.push(d); }),
+          { title: `Delete ${DOC_TYPES[d.type].label}?`, confirmLabel: "Delete" });
+      } },
+    ]));
   return item;
 };

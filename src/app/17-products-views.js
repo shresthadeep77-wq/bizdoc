@@ -8,14 +8,23 @@ const renderProducts = () => {
   const seg = el("div", { class: "subtabs" });
   const mkSeg = (key, label) => el("button", {
     class: "subtab" + (prodView.mode === key ? " active" : ""),
-    onclick: () => { prodView.mode = key; if (key === "categories") prodView.path = []; render(); }
+    onclick: () => switchProductsView(key)
   }, label);
   seg.appendChild(mkSeg("categories", "Categories"));
   seg.appendChild(mkSeg("all", "All products"));
   seg.appendChild(mkSeg("units", "Units"));
   wrap.appendChild(seg);
 
-  if (prodView.mode === "categories") wrap.appendChild(renderCategoryBrowser());
+  if (prodView.mode === "categories") {
+    // Wide screens: the whole category tree stays on the left, so moving
+    // between categories doesn't mean going in and out level by level.
+    const layout = el("div", { class: "prod-layout" });
+    layout.appendChild(renderCategorySide());
+    const main = el("div", { class: "prod-main" });
+    main.appendChild(renderCategoryBrowser());
+    layout.appendChild(main);
+    wrap.appendChild(layout);
+  }
   else if (prodView.mode === "units") wrap.appendChild(renderUnitsManager());
   else wrap.appendChild(renderAllProducts());
 
@@ -230,6 +239,34 @@ const renderUnitsManager = () => {
   return wrap;
 };
 
+// ---- Category tree (wide screens) ----
+// Every top-level category, with the branch you are in opened out.
+const renderCategorySide = () => {
+  const side = el("nav", { class: "cat-side", "aria-label": "Categories" });
+  const all = bizProducts();
+  if (!all.length) return side;
+  const tree = buildCategoryTree(all);
+  const here = pathKey(prodView.path);
+  const list = el("ul", { class: "cat-tree" });
+  const item = (label, path, count, depth) => {
+    const on = pathKey(path) === here;
+    const li = el("li");
+    li.appendChild(el("button", { type: "button", class: "cat-tree-item" + (on ? " is-on" : ""),
+      "aria-current": on ? "page" : undefined, style: { paddingLeft: (10 + depth * 14) + "px" },
+      onclick: () => goToCategory(path) }, [el("span", { class: "cat-tree-name" }, label), el("span", { class: "cat-tree-count" }, String(count))]));
+    return li;
+  };
+  list.appendChild(item("All categories", [], all.length, 0));
+  const walk = (node, depth) => node.children.forEach(ch => {
+    list.appendChild(item(ch.name, ch.path, ch.count, depth));
+    const open = ch.path.every((s, i) => prodView.path[i] === s);
+    if (open && ch.children.length) walk(ch, depth + 1);
+  });
+  walk(tree, 1);
+  side.appendChild(list);
+  return side;
+};
+
 // ---- Categories view: drill down the real catalogue tree ----
 const renderCategoryBrowser = () => {
   const wrap = el("div");
@@ -251,10 +288,10 @@ const renderCategoryBrowser = () => {
 
   // breadcrumb
   const crumb = el("div", { class: "crumb-bar", style: { marginBottom: "10px" } });
-  crumb.appendChild(el("button", { type: "button", class: "crumb", onclick: () => { prodView.path = []; render(); } }, "All categories"));
+  crumb.appendChild(el("button", { type: "button", class: "crumb", onclick: () => openProductsLevel("categories", []) }, "All categories"));
   node.path.forEach((seg, i) => {
     crumb.appendChild(el("span", { class: "crumb-sep" }, "\u203A"));
-    crumb.appendChild(el("button", { type: "button", class: "crumb", onclick: () => { prodView.path = node.path.slice(0, i + 1); render(); } }, seg));
+    crumb.appendChild(el("button", { type: "button", class: "crumb", onclick: () => openProductsLevel("categories", node.path.slice(0, i + 1)) }, seg));
   });
   wrap.appendChild(crumb);
 
@@ -270,16 +307,16 @@ const renderCategoryBrowser = () => {
   catActions.appendChild(el("button", { class: "btn btn-secondary", style: { flex: "none", fontSize: "12px", padding: "7px 12px" },
     onclick: () => openMoveProductsModal(node.path) }, ic("box", "Move products here")));
   catActions.appendChild(el("button", { class: "btn btn-secondary", style: { flex: "none", fontSize: "12px", padding: "7px 12px" },
-    onclick: () => openCategoryTaxModal(node.path) }, node.path.length ? ic("receipt", "VAT") : ic("receipt", "Default VAT")));
+    onclick: () => openCategoryTaxModal(node.path) }, node.path.length ? ic("receipt", "VAT") : ic("receipt", "Standard VAT")));
   wrap.appendChild(catActions);
   wrap.appendChild(el("div", { class: "vat-here" },
-    (node.path.length ? `VAT in ${node.name}: ` : "Default VAT: ") + describeTax(categoryTaxFor(activeBiz(), node.path))));
+    (node.path.length ? `VAT in ${node.name}: ` + describeTax(categoryTaxFor(activeBiz(), node.path)) : activeBiz().vatRegistered === false ? "No VAT: the business is not VAT-registered" : `Standard VAT: ${validTaxRate(activeBiz().taxRate) ?? 0}%`)));
 
   // sub-category cards
   if (node.children.length) {
     const grid = el("div", { class: "cat-grid" });
     node.children.forEach(ch => {
-      const card = el("div", { class: "cat-card", onclick: () => { prodView.path = ch.path; render(); } });
+      const card = el("div", { class: "cat-card", onclick: () => openProductsLevel("categories", ch.path) });
       card.appendChild(el("div", { class: "cat-card-name" }, ch.name));
       card.appendChild(el("div", { class: "cat-card-meta" },
         `${ch.count} product${ch.count === 1 ? "" : "s"}` + (ch.children.length ? ` \u2022 ${ch.children.length} sub` : "")));
@@ -308,7 +345,8 @@ const renderCategoryBrowser = () => {
         el("button", { class: "btn btn-secondary bulk-mini", onclick: () => bulkToggleMode("prod") },
           ic("checkSquare", "Select products to move"))));
     }
-    const box = el("div", { id: "prod-list" });
+    const box = el("div", { id: "prod-list", class: "list-table prod-table" });
+    box.appendChild(productListHead());
     here.forEach(p => box.appendChild(renderProductItem(p)));
     wrap.appendChild(box);
   } else if (!node.children.length) {
@@ -359,7 +397,8 @@ const renderAllProducts = () => {
     wrap.appendChild(bulkRow);
   }
 
-  const listCt = el("div", { id: "prod-list" });
+  const listCt = el("div", { id: "prod-list", class: list.length ? "list-table prod-table" : "" });
+  if (list.length) listCt.appendChild(productListHead());
   if (list.length === 0) {
     listCt.appendChild(emptyState("box", "No products yet",
       "Products are the items you put on a document — description, unit and rate.",
@@ -374,6 +413,8 @@ const renderAllProducts = () => {
 // Append product rows in batches across frames instead of all at once —
 // 400+ rows built synchronously (each with its own inputs/listeners) is what
 // was freezing the All Products tab. Same idea as runBulk's chunking above.
+const productListHead = () => listHead("Product", [["Part no.", "p-part"], ["Rate", "p-rate num"], ["Unit", "p-unit"]], "prod");
+
 const renderProductChunks = async (list, container, chunk = 60) => {
   for (let i = 0; i < list.length; i += chunk) {
     const frag = document.createDocumentFragment();
@@ -421,32 +462,15 @@ const renderProductItem = (p) => {
   ));
   info.appendChild(el("div", { class: "sub" }, `${activeBiz().currency || "NPR"} ${fmt(p.rate)}/${p.unit}${wt}${pk}`));
   item.appendChild(info);
-  // Inline rate edit — tweak the price without opening the full product form.
-  const rateInp = el("input", { type: "number", value: p.rate, step: "0.01", title: "Rate", "aria-label": `Rate for ${p.description}`,
-    style: { width: "64px", flex: "none", textAlign: "right", fontSize: "12px", padding: "6px 7px" },
-    onclick: (e) => e.stopPropagation() });
-  rateInp.addEventListener("change", (e) => {
-    const newRate = parseFloat(e.target.value) || 0;
-    const oldRate = Number(p.rate) || 0;
-    if (newRate === oldRate) return;
-    p.rate = newRate;
-    saveDB(); render();
-    if (oldRate !== newRate) offerRateUpdate(p, oldRate, newRate);
-  });
-  item.appendChild(rateInp);
-  const actions = el("div", { class: "actions" });
-  const iconBtn = (label, glyph, onclick, danger) =>
-    el("button", { class: "btn-icon" + (danger ? " danger" : ""), type: "button",
-      title: label, "aria-label": `${label} ${p.description}`, onclick }, glyph);
-  actions.appendChild(iconBtn("Preview", ic("eye"), () => openProductPreview(p)));
-  actions.appendChild(iconBtn("Share", ic("share"), () => shareText(productToLine(p), p.description)));
-  actions.appendChild(iconBtn("Edit", ic("edit"), () => openProductModal(p)));
-  actions.appendChild(iconBtn("Duplicate", ic("copy"), () => {
+  item.appendChild(liCol(p.partNumber, "p-part"));
+  item.appendChild(liCol(`${activeBiz().currency || "NPR"} ${fmt(p.rate)}`, "p-rate num"));
+  item.appendChild(liCol(p.unit, "p-unit"));
+  const duplicate = () => {
     const copy = { ...p, id: uid("prod"), description: p.description + " (copy)" };
     db.products.push(copy); saveDB(); render();
     toast("Product duplicated");
-  }));
-  actions.appendChild(iconBtn("Delete", ic("trash"), () => {
+  };
+  const deleteProduct = () => {
     const used = bizDocs().filter(d => (d.lineItems || []).some(li => lineUsesProduct(li, p))).length;
     confirmModal(
       used
@@ -456,7 +480,13 @@ const renderProductItem = (p) => {
         () => { db.products = db.products.filter(x => x.id !== p.id); },
         () => { db.products.push(p); }),
       { title: "Delete product?", confirmLabel: "Delete" });
-  }, true));
-  item.appendChild(actions);
+  };
+  item.appendChild(rowActions(p.description,
+    { label: "Edit", icon: "edit", onclick: () => openProductModal(p) },
+    [
+      { label: "Share", icon: "share", onclick: () => shareText(productToLine(p), p.description) },
+      { label: "Duplicate", icon: "copy", onclick: duplicate },
+      { label: "Delete", icon: "trash", danger: true, onclick: deleteProduct },
+    ]));
   return item;
 };

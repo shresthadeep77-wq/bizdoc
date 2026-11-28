@@ -148,7 +148,6 @@ td code { white-space: nowrap; }
 .post-entry .post-entry-title { font-family: var(--display); font-stretch: condensed; font-size: 23px; font-weight: 600; line-height: 1.15; color: var(--ink); display: block; margin: 0; }
 .post-entry-desc { display: block; font-size: 15.5px; color: var(--ink-soft); margin-top: 4px; max-width: 60ch; }
 .post-entry-time { display: block; font-size: 14px; color: var(--ink-soft); margin-top: 6px; }
-.post-feed-note { margin-top: 22px; font-size: 15px; color: var(--ink-soft); }
 
 .post .post-meta { display: flex; gap: 6px 18px; flex-wrap: wrap; margin: 12px 0 0; font-size: 14.5px; color: var(--ink-soft); }
 .post h1 { max-width: 24ch; }

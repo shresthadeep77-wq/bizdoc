@@ -136,7 +136,9 @@ const render = () => {
     let content;
     try {
       const store = readStore();
-      if (!store) {
+      if (page.standalone) {
+        content = page.render(currentWindow());
+      } else if (!store) {
         content = el("div");
         content.appendChild(errorPanel(
           "No analytics have been recorded in this browser yet. Open BizDoc, use it briefly, " +

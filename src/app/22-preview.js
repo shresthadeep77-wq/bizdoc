@@ -48,7 +48,7 @@ const openDocPreview = (d) => {
     fix.appendChild(el("button", { class: "btn btn-secondary", onclick: closeModal }, "Close"));
     fix.appendChild(el("button", { class: "btn btn-primary", onclick: () => { closeModal(); editDoc(d); } }, "Edit this document"));
     errBox.appendChild(fix);
-    openModal(`${d.type} #${d.number}`, errBox, { wide: true });
+    openModal(docLabel(d), errBox, { wide: true });
     return;
   }
 
@@ -60,7 +60,7 @@ const openDocPreview = (d) => {
       if (srcDoc) { closeModal(); openDocPreview(srcDoc); }
       else toast("Source document no longer exists", "err");
     }});
-    link.appendChild(el("span", {}, `\u21B3 Converted from ${DOC_TYPES[d.fromDoc.type].shortLabel} #${d.fromDoc.number}`));
+    link.appendChild(el("span", {}, `\u21B3 Converted from ${docLabel(d.fromDoc)}`));
     link.appendChild(el("span", { class: "doc-chain-go" }, "View \u2192"));
     wrap.appendChild(link);
   }
@@ -68,7 +68,7 @@ const openDocPreview = (d) => {
   const children = db.documents.filter(x => x.fromDoc && x.fromDoc.id === d.id);
   if (children.length) {
     const kids = el("div", { class: "doc-chain-link kids" });
-    kids.appendChild(el("span", {}, "Converted into: " + children.map(k => `${DOC_TYPES[k.type].shortLabel} #${k.number}`).join(", ")));
+    kids.appendChild(el("span", {}, "Converted into: " + children.map(k => `${docLabel(k)}`).join(", ")));
     wrap.appendChild(kids);
   }
 
@@ -87,13 +87,23 @@ const openDocPreview = (d) => {
   const pdfBtn = iconLabelBtn({ class: "btn btn-primary", icon: "download", label: "PDF" });
   pdfBtn.addEventListener("click", () => downloadPDF(pv, d, pdfBtn));
   actions.appendChild(pdfBtn);
-  actions.appendChild(iconLabelBtn({ class: "btn btn-secondary icon-only", icon: "print", label: "Print", title: "Print this document", onclick: () => printDoc(pv) }));
+  // Tax invoices and credit notes print as a set of copies the first time,
+  // then as marked reprints (22b-printing.js).
+  const copyLabels = nextPrintLabels(d, biz);
+  actions.appendChild(iconLabelBtn({ class: "btn btn-secondary icon-only", icon: "print", label: "Print",
+    title: copyLabels.length > 1 ? `Print ${copyLabels.length} copies (${copyLabels.map(l => l.split(" — ")[0]).join(", ")})` : copyLabels.length ? `Print, marked "${copyLabels[0]}"` : "Print this document",
+    onclick: () => { printDocument(d, pv); if (COPY_TYPES.includes(d.type)) { closeModal(); openDocPreview(d); } } }));
+  if (thermalWidth(biz)) actions.appendChild(iconLabelBtn({ class: "btn btn-secondary", icon: "receipt", label: "Receipt printer", title: `Print on the ${thermalWidth(biz)} mm receipt printer`,
+    onclick: () => { printDocThermal(d); if (COPY_TYPES.includes(d.type)) { closeModal(); openDocPreview(d); } } }));
   const pngBtn = iconLabelBtn({ class: "btn btn-secondary", icon: "image", label: "PNG" });
   pngBtn.addEventListener("click", () => downloadPNG(pv, d, pngBtn));
   actions.appendChild(pngBtn);
   const waBtn = iconLabelBtn({ class: "btn btn-green keep-label", icon: "whatsapp", label: "WhatsApp", title: "Send the document image with details" });
   waBtn.addEventListener("click", () => shareWhatsAppImage(pv, d, cust, biz, waBtn));
   actions.appendChild(waBtn);
+  const mailBtn = iconLabelBtn({ class: "btn btn-secondary", icon: "message", label: "Email", title: "Email the PDF" });
+  mailBtn.addEventListener("click", () => emailDocument(pv, d, cust, biz, mailBtn));
+  actions.appendChild(mailBtn);
   // Convert buttons live inside the same bar (full-width row) so they're never
   // hidden behind the sticky action bar.
   // Old documents keep their TAX column; offer the way onto category VAT.
@@ -105,10 +115,13 @@ const openDocPreview = (d) => {
   if (d.id && convertTargets.length) {
     convertTargets.forEach(tt => {
       actions.appendChild(el("button", { class: "btn btn-secondary keep-label convert-btn", onclick: () => { closeModal(); convertDoc(d, tt); } },
-        `Convert to ${DOC_TYPES[tt].shortLabel}`));
+        tt === "CN" ? "Make a credit note" : `Convert to ${DOC_TYPES[tt].shortLabel}`));
     });
   }
   wrap.appendChild(actions);
+  const ph = printHistoryNote(d);
+  if (ph) wrap.appendChild(ph);
+  if (d.id && d.type === "INV") wrap.appendChild(renderPaymentsPanel(d));
 
-  openModal(`${d.type} #${d.number}`, wrap, { page: true, wide: true });
+  openModal(docLabel(d), wrap, { page: true, wide: true });
 };

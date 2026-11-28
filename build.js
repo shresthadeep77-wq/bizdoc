@@ -34,13 +34,32 @@ const read = (rel) => fs.readFileSync(path.join(SRC, rel), "utf8");
 const readSite = (name) => fs.readFileSync(path.join(SITE, name), "utf8");
 
 const site = JSON.parse(readSite("pages.json"));
+
+// Settings the admin panel edits (src/site/site-config.json): the address of
+// our visitor counter and the repository the admin panel publishes to.
+const siteConfig = JSON.parse(readSite("site-config.json"));
+// Visitor counting with our own counter (counter/worker.js on Cloudflare): each
+// page sends its address and the referring site, nothing else — no cookies, no
+// IDs, nothing typed into the app. Off until counterUrl is set; the address is
+// checked so only a plain https address can be written into every page.
+const counterUrl = () => {
+  const u = String(siteConfig.counterUrl || "").trim().replace(/\/+$/, "");
+  return /^https:\/\/[a-z0-9.-]+\.[a-z]{2,}$/i.test(u) ? u : "";
+};
+const analyticsTag = () => {
+  const u = counterUrl();
+  if (!u) return "";
+  // Only on the real site (not a local copy), and not when the browser asks
+  // not to be tracked. sendBeacon never delays the page and needs no reply.
+  return `<script>(function(){try{if(location.origin!==${JSON.stringify(origin)}||navigator.doNotTrack==="1"||window.doNotTrack==="1")return;var d=JSON.stringify({p:location.pathname,r:document.referrer});var u=${JSON.stringify(u + "/hit")};if(navigator.sendBeacon)navigator.sendBeacon(u,d);else fetch(u,{method:"POST",body:d,keepalive:true,mode:"no-cors"});}catch(e){}})();</script>`;
+};
 const { origin, base, pages } = site;
 const absolute = (slug) => origin + base + slug;
 
 // The blog: src/site/blog/posts.json lists the posts (newest first after
 // sorting), and each post's text is src/site/blog/<slug>.html. Adding a post is
 // one entry plus one file; the index, the post pages, the home page's "From the
-// blog", the sitemap, llms.txt and the RSS feed all follow from the list.
+// blog", the sitemap and llms.txt all follow from the list.
 const posts = JSON.parse(fs.readFileSync(path.join(SITE, "blog", "posts.json"), "utf8"))
   .slice().sort((a, b) => (b.date || "").localeCompare(a.date || ""));
 const postBody = (post) => fs.readFileSync(path.join(SITE, "blog", post.slug + ".html"), "utf8");
@@ -187,8 +206,10 @@ const buildApp = ({ inlineLibs = false } = {}) => {
       fs.readFileSync(path.join(ROOT, "icon.svg"), "utf8").replace(/<title>[\s\S]*?<\/title>/, "").replace(/\s*\n\s*/g, " ").replace(/<!--[\s\S]*?-->/g, "").trim()),
     "styles.css": () => read("styles.css").trimEnd(),
     "vendor/qrcode.js": () => stripSourceMaps(read(path.join("vendor", "qrcode.js"))),
-    "app/*": () => appCode(),
+    // The app's own address, for the "Made with PI & PO Maker" line on documents.
+    "app/*": () => `const APP_HOME = ${JSON.stringify(origin + base)};\n` + appCode(),
     "pwa.js": () => read("pwa.js").trimEnd(),
+    "analytics": () => analyticsTag(),
   };
 
   let shell = read("index.html");
@@ -215,7 +236,7 @@ const buildApp = ({ inlineLibs = false } = {}) => {
 // Its own page at /admin/, not part of the app bundle and not linked from it.
 // It sits on the same origin as the app, which is what lets it read the app's
 // stored data: a browser scopes localStorage per site, not per folder.
-const ADMIN_ORDER = ["admin-data.js", "admin-ui.js", "admin-pages.js", "admin-boot.js"];
+const ADMIN_ORDER = ["admin-data.js", "admin-ui.js", "admin-cms.js", "admin-pages.js", "admin-boot.js"];
 
 const buildAdmin = () => {
   const dir = path.join(SRC, "admin");
@@ -225,6 +246,8 @@ const buildAdmin = () => {
 
   const parts = {
     "admin.css": () => fs.readFileSync(path.join(dir, "admin.css"), "utf8").trimEnd(),
+    // What the Blog and Visitors pages need to know about the site.
+    "site-config": () => `const SITE_CONFIG = ${JSON.stringify({ ...siteConfig, origin, base })};`,
     "admin/*": () => ADMIN_ORDER
       .map((f) => fs.readFileSync(path.join(dir, f), "utf8").trimEnd())
       .join("\n\n"),
@@ -302,6 +325,26 @@ const buildPage = (page) => {
   const root = rootFor(page);
   let body = withIcons3d((page.bodyHtml != null ? page.bodyHtml : readSite(page.body)).replace(/\{\{root\}\}/g, root));
   if (page.home) body = body.replace("{{blogLatest}}", postCards(posts.slice(0, 3), root, 3));
+  // The privacy page says exactly what is loaded, so it follows the counter setting.
+  const counting = !!analyticsTag();
+  body = body
+    .replace("{{analyticsNote}}", counting
+      ? `  <li>No third-party analytics or telemetry service is loaded. Page views are counted
+      by our own small counter, which sets no cookies and never sees anything you type
+      into the app — see below.</li>`
+      : `  <li>No third-party analytics or telemetry service is loaded. Nothing is sent to
+      Google Analytics, Plausible, Sentry or anything like them.</li>`)
+    .replace("{{analyticsSection}}", counting
+      ? `<h2>Counting visitors</h2>
+<p>To know how many people use the site, each page you open sends one message to our
+own counter: the page's address and the site you came from. The counter adds one to
+that day's total for the page, the referring site and your country, which Cloudflare
+works out from your IP address. Only those daily totals are kept — not your IP
+address, not your browser, and no cookie or ID, so it can't tell one visit from the
+next or follow you around. It never receives anything you type into the app. If your
+browser is set to "Do Not Track", nothing is sent.</p>
+`
+      : "");
   const heading = page.headingHtml != null ? page.headingHtml : page.h1
     ? (page.icon3d ? `<div class="page-icon3d">${icons3d(page.icon3d, 72)}</div>\n` : "")
       + `<h1>${page.h1}</h1>\n<p class="lede">${page.lede}</p>\n\n`
@@ -317,9 +360,6 @@ const buildPage = (page) => {
   } catch (e) {}
 })();
 </script>` : "";
-  // Every blog page advertises the RSS feed to feed readers.
-  const feedLink = page.slug.indexOf("blog/") === 0
-    ? `<link rel="alternate" type="application/rss+xml" title="PI &amp; PO Maker blog" href="${absolute("blog/feed.xml")}">` : "";
 
   const fields = {
     title: escapeAttr(page.title),
@@ -334,13 +374,14 @@ const buildPage = (page) => {
       : '<meta name="robots" content="index, follow, max-image-preview:large">',
     // The landing page's extra styles ride along only on the landing page.
     css: siteCSS() + (page.home ? "\n" + readSite("home.css").trimEnd() : ""),
-    headExtra: headExtra + feedLink,
+    headExtra,
     bodyClass: page.home ? "home" : page.slug.indexOf("blog/") === 0 ? "guide blog" : "guide",
     schema: page.schema || (page.home ? homeSchema() : pageSchema(page)),
     nav: renderNav(page.slug, root),
     crumbs: renderCrumbs(page, root),
     footNav: renderFootNav(root),
     content: heading + body.trimEnd(),
+    analytics: analyticsTag(),
   };
 
   const out = layout().replace(/\{\{(\w+)\}\}/g, (_, key) => {
@@ -388,7 +429,7 @@ const blogPage = () => pages.find((p) => p.slug === "blog/");
 const blogIndex = () => {
   const page = blogPage();
   return buildPage(Object.assign({}, page, {
-    bodyHtml: posts.length ? postCards(posts, "../", 2) + `\n<p class="post-feed-note">Follow new posts with the <a href="feed.xml">RSS feed</a>.</p>` : "<p>No posts yet.</p>",
+    bodyHtml: posts.length ? postCards(posts, "../", 2) : "<p>No posts yet.</p>",
     schema: JSON.stringify({
       "@context": "https://schema.org",
       "@graph": [{
@@ -470,28 +511,6 @@ ${others.length ? `<section class="post-more" aria-labelledby="more-posts"><h2 i
     }, null, 2),
   });
 };
-
-// RSS 2.0, with absolute links so it works in any reader.
-const xmlEscape = (str) => String(str).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-const rfc822 = (iso) => new Date(iso + "T00:00:00Z").toUTCString();
-const blogFeed = () => `<?xml version="1.0" encoding="UTF-8"?>
-<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
-<channel>
-  <title>PI &amp; PO Maker blog</title>
-  <link>${absolute("blog/")}</link>
-  <atom:link href="${absolute("blog/feed.xml")}" rel="self" type="application/rss+xml"/>
-  <description>${xmlEscape(blogPage().description)}</description>
-  <language>en</language>
-${posts.map((post) => `  <item>
-    <title>${xmlEscape(post.title)}</title>
-    <link>${absolute(`blog/${post.slug}/`)}</link>
-    <guid isPermaLink="true">${absolute(`blog/${post.slug}/`)}</guid>
-    <pubDate>${rfc822(post.date)}</pubDate>
-    <description>${xmlEscape(post.description)}</description>
-  </item>`).join("\n")}
-</channel>
-</rss>
-`;
 
 /* -- sitemap, robots, llms.txt -------------------------------------------- */
 
@@ -604,7 +623,6 @@ const outputs = () => {
   contentPages().filter((p) => p.slug !== "blog/").forEach((p) => { files[p.file] = buildPage(p); });
   files["blog/index.html"] = blogIndex();
   posts.forEach((post) => { files[`blog/${post.slug}/index.html`] = blogPost(post); });
-  files["blog/feed.xml"] = blogFeed();
   return files;
 };
 

@@ -71,7 +71,7 @@ const openAddCategoryModal = (parentPath) => {
     const moved = targets.length;
     // Only stored when it differs from what the level would inherit, so a
     // later change higher up still flows down to it.
-    if (tax.rate !== inheritedTax.rate || tax.includesVat !== inheritedTax.includesVat) {
+    if (tax.rate !== inheritedTax.rate) {
       const biz = activeBiz();
       if (!biz.categoryTax || typeof biz.categoryTax !== "object") biz.categoryTax = {};
       biz.categoryTax[pathKey([...parentPath, name])] = tax;
@@ -250,14 +250,12 @@ const categoryTaxFields = (state) => {
   const err = el("div", { class: "field-error", role: "alert" });
   rateField.appendChild(err);
   box.appendChild(rateField);
-  box.appendChild(checkboxField("Prices entered under this category include VAT", "includesVat", state));
-  box.appendChild(el("div", { style: { fontSize: "11.5px", color: "var(--muted)", margin: "4px 0 6px", lineHeight: "1.45" } },
-    "Ticked: a price of 100 at 13% prints a unit rate of 88.50, and the 11.50 VAT is added back in the summary. " +
-    "Unticked: the unit rate is the price as entered, and VAT is added on top."));
+  box.appendChild(el("div", { class: "hint", style: { margin: "4px 0 6px" } },
+    "0 for VAT-exempt goods. Whether a price already includes VAT is set on each product."));
   const validate = () => {
     const n = validTaxRate(state.rate);
     if (n === null) { err.textContent = "Enter a rate from 0 to 100."; rateInp.focus(); return null; }
-    return { rate: n, includesVat: !!state.includesVat };
+    return { rate: n };
   };
   return { el: box, validate };
 };
@@ -283,6 +281,13 @@ const rekeyCategorySettings = (biz, oldPath, newPath) => {
 
 const openCategoryTaxModal = (path) => {
   const biz = activeBiz();
+  if (!path.length) { openStandardVatModal(); return; }
+  if (biz.vatRegistered === false) {
+    const w = el("div");
+    w.appendChild(el("p", {}, "This business is not VAT-registered, so no document carries VAT and category rates don't apply. Change that in Settings → Business identity."));
+    openModal("VAT", w, { guard: false });
+    return;
+  }
   if (!biz.categoryTax || typeof biz.categoryTax !== "object") biz.categoryTax = {};
   const key = pathKey(path);
   const own = biz.categoryTax[key];
@@ -297,8 +302,7 @@ const openCategoryTaxModal = (path) => {
       : "The default for every category that doesn't set its own, and for products with no category."));
   wrap.appendChild(el("div", { class: "vat-inherit-line" }, own
     ? "✓ Set at this level"
-    : `Currently inherited: ${parent.rate}%${parent.includesVat ? ", prices include VAT" : ", prices exclude VAT"}`
-      + (path.length ? "" : " (business tax rate in Settings)")));
+    : `Currently ${parent.rate}% — ${parent.source === "business" ? "the standard rate" : "inherited from " + parent.key}`));
   const fields = categoryTaxFields(state);
   wrap.appendChild(fields.el);
 
@@ -343,11 +347,42 @@ const openCategoryTaxModal = (path) => {
     if (!v) return;
     biz.categoryTax[key] = v;
     saveDB(); closeModal(); render();
-    toast(`VAT for ${where}: ${v.rate}%${v.includesVat ? ", prices include VAT" : ""}. Existing documents are unchanged.`, "ok", 4500);
+    toast(`VAT for ${where}: ${v.rate}%. Existing documents are unchanged.`, "ok", 4500);
   } }, "Save"));
   wrap.appendChild(bar);
   openModal(path.length ? `VAT — ${path[path.length - 1]}` : "Default VAT", wrap);
 };
 
+// The business's one standard VAT rate — the same value as Settings →
+// Numbering & tax. Categories only set exceptions to it.
+const openStandardVatModal = () => {
+  const biz = activeBiz();
+  const w = el("div");
+  if (biz.vatRegistered === false) {
+    w.appendChild(el("p", {}, "This business is not VAT-registered, so no document carries VAT. Change that in Settings → Business identity."));
+    openModal("Standard VAT", w, { guard: false });
+    return;
+  }
+  const state = { rate: validTaxRate(biz.taxRate) ?? 13 };
+  w.appendChild(el("div", { class: "hint", style: { marginBottom: "10px" } },
+    "Every product uses this rate unless its category sets a different one. It's the same setting as Settings → Numbering & tax."));
+  const fields = categoryTaxFields(state);
+  w.appendChild(fields.el);
+  const exceptions = Object.keys(biz.categoryTax || {}).filter(k => k);
+  if (exceptions.length) w.appendChild(el("div", { class: "hint" }, `Categories with their own rate: ${exceptions.map(k => `${k} (${biz.categoryTax[k].rate}%)`).join(", ")}.`));
+  const bar = el("div", { class: "action-bar" });
+  bar.appendChild(el("button", { class: "btn btn-secondary", onclick: closeModal }, "Cancel"));
+  bar.appendChild(el("button", { class: "btn btn-primary", onclick: () => {
+    const v = fields.validate();
+    if (!v) return;
+    biz.taxRate = v.rate;
+    saveDB(); closeModal(); render();
+    toast(`Standard VAT: ${v.rate}%. Existing documents are unchanged.`, "ok", 4000);
+  } }, "Save"));
+  w.appendChild(bar);
+  openModal("Standard VAT rate", w);
+};
+
 // One-line summary for a category card / product form.
-const describeTax = (t) => `${t.rate}% VAT${t.rate ? (t.includesVat ? " · prices incl. VAT" : " · prices excl. VAT") : ""}`;
+const describeTax = (t) => t.source === "novat" ? "No VAT (not VAT-registered)"
+  : `${t.rate}% VAT${t.source === "business" ? " (standard)" : ""}`;

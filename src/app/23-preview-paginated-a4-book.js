@@ -8,6 +8,17 @@ const renderPreview = (d, biz, cust) => {
   const CONTENT_H = PAGE_H - PAD_TOP - PAD_BOTTOM;
   const isQuote = d.type === "QT";
   const cfg = DOC_TYPES[d.type];
+  // The business's document design and colour (Settings → Logo & signature).
+  // The design class sits on every page, including the hidden ones used to
+  // measure rows, so page breaks are worked out with the right sizes.
+  const design = ["modern", "compact"].includes(biz.docDesign) ? biz.docDesign : "classic";
+  const pageCls = "pv-page pv-design-" + design;
+  const ink = /^#[0-9a-f]{6}$/i.test(biz.docColor || "") ? biz.docColor : "";
+  // Only a VAT-registered business issues a "tax" invoice.
+  const docTitle = d.noVat && d.type === "INV" ? "INVOICE" : cfg.title;
+  // The address this document shows: a branch, or the main one.
+  const loc = (biz.locations || []).find(l => l.id === d.locationId) || null;
+  const addr = loc ? { address1: loc.address1, address2: loc.address2, phone: loc.phone || biz.phone } : biz;
 
   // -------- Section builders --------
   const buildLetterhead = () => {
@@ -18,22 +29,23 @@ const renderPreview = (d, biz, cust) => {
     if (biz.logo) left.appendChild(el("img", { src: biz.logo, class: "pv-logo", alt: (biz.name || "Business") + " logo", style: { maxHeight: (60 * (biz.logoScale || 1)) + "px" } }));
     left.appendChild(el("div", { class: "pv-bizname" }, biz.name));
     head.appendChild(left);
-    head.appendChild(el("div", { class: "pv-title" }, cfg.title));
+    head.appendChild(el("div", { class: "pv-title" }, docTitle));
     wrap.appendChild(head);
     // Meta
     const meta = el("div", { class: "pv-meta" });
     const metaL = el("div");
-    if (biz.address1) metaL.appendChild(el("div", {}, biz.address1));
-    if (biz.address2) metaL.appendChild(el("div", {}, biz.address2));
-    if (biz.phone) metaL.appendChild(el("div", {}, "Phone: " + biz.phone));
+    if (addr.address1) metaL.appendChild(el("div", {}, addr.address1));
+    if (addr.address2) metaL.appendChild(el("div", {}, addr.address2));
+    if (addr.phone) metaL.appendChild(el("div", {}, "Phone: " + addr.phone));
     if (biz.pan) metaL.appendChild(el("div", {}, "PAN: " + biz.pan));
     if (biz.website) metaL.appendChild(el("div", {}, "Website: " + biz.website));
     meta.appendChild(metaL);
     const metaR = el("div", { class: "pv-meta-r" });
     const metaTbl = el("table");
     const metaRow = (l, v) => { const r = el("tr"); r.appendChild(el("td", {}, l)); r.appendChild(el("td", {}, v || "-")); metaTbl.appendChild(r); };
-    metaRow("Date", d.date);
-    if (d.expiryDate) metaRow(cfg.expiryLabel || "Expiration Date", d.expiryDate);
+    metaRow("Date", docDate(d.date, biz));
+    if (d.expiryDate) metaRow(cfg.expiryLabel || "Expiration Date", docDate(d.expiryDate, biz));
+    if (d.dueDate && d.type === "INV") metaRow("Payment due", docDate(d.dueDate, biz));
     metaRow(cfg.numLabel, d.number);
     if (cust) metaRow(`${cfg.partyLabel} ID`, String(cust.id));
     metaR.appendChild(metaTbl);
@@ -94,7 +106,7 @@ const renderPreview = (d, biz, cust) => {
     h.appendChild(el("div", { class: "biz" }, biz.name));
     const right = el("div", { style: { display: "flex", alignItems: "center", gap: "8px" } });
     right.appendChild(el("span", { class: "cont-badge" }, "CONTINUED"));
-    right.appendChild(el("span", { class: "doc" }, `${cfg.title} · #${d.number}`));
+    right.appendChild(el("span", { class: "doc" }, `${docTitle} · #${d.number}`));
     h.appendChild(right);
     return h;
   };
@@ -126,6 +138,8 @@ const renderPreview = (d, biz, cust) => {
   // "Show discounted rate column" (Charges step). Off: one UNIT RATE column
   // holding the rate actually charged, so quantity × rate = amount on paper.
   const showDisc = v2 && d.showDiscountedRate !== false;
+  // Prices printed including VAT ("Show VAT as a separate line" unticked).
+  const inclVat = v2 && d.separateVat === false && !d.noVat;
   const buildItemsTable = () => {
     const items = el("div", { class: "pv-items" });
     const table = el("table");
@@ -159,14 +173,16 @@ const renderPreview = (d, biz, cust) => {
     r.appendChild(el("td", { class: "num" }, String(li.qty)));
     r.appendChild(el("td", {}, li.unit));
     if (!hidePrices && v2) {
-      // Shown to the paisa; the line total uses the unrounded rates.
+      // Shown to the paisa; the line total uses the unrounded rates. With
+      // "Show VAT as a separate line" off, each figure includes its VAT.
+      const vf = inclVat ? 1 + (Number(li.taxRate) || 0) / 100 : 1;
       if (showDisc) {
-        r.appendChild(el("td", { class: "num" }, money(li.unitRate)));
-        r.appendChild(el("td", { class: "num" }, money(li.discountedRate)));
+        r.appendChild(el("td", { class: "num" }, money(li.unitRate * vf)));
+        r.appendChild(el("td", { class: "num" }, money(li.discountedRate * vf)));
       } else {
-        r.appendChild(el("td", { class: "num" }, money(li.discountedRate)));
+        r.appendChild(el("td", { class: "num" }, money(li.discountedRate * vf)));
       }
-      r.appendChild(el("td", { class: "num" }, money(li.lineTotal)));
+      r.appendChild(el("td", { class: "num" }, money(li.lineTotal * vf)));
     } else if (!hidePrices) {
       r.appendChild(el("td", { class: "num" }, fmt(li.rate)));
       const sep = !!d.separateVat;
@@ -199,15 +215,17 @@ const renderPreview = (d, biz, cust) => {
     if (v2) {
       const s = docSummaryRows(d);
       const note = el("div", { class: "side-note" });
-      note.appendChild(el("div", { style: { fontWeight: 700, color: "#1F4E79", marginBottom: "3px" } }, "Amount payable"));
+      note.appendChild(el("div", { style: { fontWeight: 700, color: "var(--pv-ink, #1F4E79)", marginBottom: "3px" } }, "Amount payable"));
       note.appendChild(el("div", {}, `Total items: ${d.lineItems.length}`));
-      note.appendChild(el("div", {}, "Unit rates exclude VAT."));
+      note.appendChild(el("div", {}, d.noVat ? "No VAT charged." : inclVat ? "Rates and amounts include VAT." : "Unit rates exclude VAT."));
       if (s.note) note.appendChild(el("div", {}, s.note));
       // Each line is printed rounded to the paisa but the subtotal is worked
       // from the exact values, so the printed lines can be a paisa off it.
-      const printedLines = round2(d.lineItems.reduce((sum, li) => sum + round2(li.lineTotal), 0));
-      if (printedLines !== t.subtotal) {
-        note.appendChild(el("div", {}, `Line amounts are rounded to the paisa; the subtotal is worked from exact values (${fmt(Math.abs(t.subtotal - printedLines))} difference).`));
+      const lineVf = (li) => inclVat ? 1 + (Number(li.taxRate) || 0) / 100 : 1;
+      const printedLines = round2(d.lineItems.reduce((sum, li) => sum + round2(li.lineTotal * lineVf(li)), 0));
+      const shownItems = inclVat ? round2(t.subtotal + t.tax) : t.subtotal;
+      if (printedLines !== shownItems) {
+        note.appendChild(el("div", {}, `Line amounts are rounded to the paisa; the subtotal is worked from exact values (${fmt(Math.abs(shownItems - printedLines))} difference).`));
       }
       wrap.appendChild(note);
       const tbl = el("table");
@@ -222,7 +240,7 @@ const renderPreview = (d, biz, cust) => {
       return wrap;
     }
     const note = el("div", { class: "side-note" });
-    note.appendChild(el("div", { style: { fontWeight: 700, color: "#1F4E79", marginBottom: "3px" } }, "Amount payable"));
+    note.appendChild(el("div", { style: { fontWeight: 700, color: "var(--pv-ink, #1F4E79)", marginBottom: "3px" } }, "Amount payable"));
     note.appendChild(el("div", {}, `Total items: ${d.lineItems.length}`));
     if (t.taxable > 0) note.appendChild(el("div", {}, `Taxable amount: ${d.currency} ${fmt(t.taxable)}`));
     wrap.appendChild(note);
@@ -261,12 +279,9 @@ const renderPreview = (d, biz, cust) => {
 
   const buildBanksBlock = () => {
     if (!d.showBanks) return null;
-    let banksToShow = Array.isArray(biz.banks) ? biz.banks.filter(b => b.bankName || b.accountName || b.accountNumber || b.notes) : [];
-    if (d.bankId) {
-      const only = banksToShow.filter(b => b.id === d.bankId);
-      if (only.length) banksToShow = only;
-    }
-    if (banksToShow.length) {
+    const banksToShow = banksForDoc(d, biz);
+    const wallets = shownWallets(biz);
+    if (banksToShow.length || wallets.length) {
       const bank = el("div", { class: "pv-terms", style: { marginTop: "4px" } });
       bank.appendChild(el("div", { class: "pv-terms-hdr" }, "BANKING DETAILS"));
       const bb = el("div", { class: "pv-terms-body" });
@@ -282,19 +297,38 @@ const renderPreview = (d, biz, cust) => {
         if (b.notes) b.notes.split("\n").forEach(line => { if (line.trim()) details.appendChild(el("div", {}, line)); });
         bankRow.appendChild(details);
         if (showQR) {
-          const qrText = bankQRText(b);
+          const qrText = bankQRText(b, d, biz);
+          const qrAmt = qrAmountFor(d, biz);
+          const qrLogo = biz.qrLogo !== false ? (biz.logo || "") : "";
           const qrLabel = "Scan-to-pay QR code for "
-            + [b.bankName, b.accountName, b.accountNumber ? "account " + b.accountNumber : ""]
+            + [b.bankName, b.accountName, b.accountNumber ? "account " + b.accountNumber : "", qrAmt ? `amount ${d.currency || biz.currency || "NPR"} ${fmt(qrAmt)}` : ""]
               .filter(Boolean).join(", ");
-          const qrImg = qrText ? makeQRImg(qrText, 96, "L", qrLabel) : null;
+          const qrImg = qrText ? makeQRImg(qrText, qrLogo ? 104 : 96, "L", qrLabel, { logo: qrLogo }) : null;
           if (qrImg) {
             const qrBox = el("div", { style: { textAlign: "center", flexShrink: "0" } });
             qrBox.appendChild(qrImg);
-            qrBox.appendChild(el("div", { style: { fontSize: "8px", color: "#555", marginTop: "2px" } }, "Scan to pay"));
+            qrBox.appendChild(el("div", { style: { fontSize: "8px", color: "#555", marginTop: "2px" } },
+              qrAmt ? `Scan to pay ${d.currency || biz.currency || "NPR"} ${fmt(qrAmt)}` : "Scan to pay"));
             bankRow.appendChild(qrBox);
           }
         }
         bb.appendChild(bankRow);
+      });
+      wallets.forEach((w, i) => {
+        const first = !banksToShow.length && i === 0;
+        const row = el("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "10px", marginTop: first ? "0" : "8px", paddingTop: first ? "0" : "6px", borderTop: first ? "none" : "1px dashed #cbd5e1" } });
+        const det = el("div", { style: { flex: "1" } });
+        det.appendChild(el("div", { style: { fontWeight: 700 } }, w.provider || "Wallet"));
+        if (w.number) det.appendChild(el("div", {}, `ID: ${w.number}`));
+        if (w.name) det.appendChild(el("div", {}, `Name: ${w.name}`));
+        row.appendChild(det);
+        if (w.qr) {
+          const qb = el("div", { style: { textAlign: "center", flexShrink: "0" } });
+          qb.appendChild(el("img", { src: w.qr, alt: `${w.provider || "Wallet"} QR`, style: { width: "96px", height: "96px", objectFit: "contain" } }));
+          qb.appendChild(el("div", { style: { fontSize: "8px", color: "#555", marginTop: "2px" } }, `Scan with ${w.provider || "wallet"}`));
+          row.appendChild(qb);
+        }
+        bb.appendChild(row);
       });
       bank.appendChild(bb);
       return bank;
@@ -346,7 +380,8 @@ const renderPreview = (d, biz, cust) => {
 
   const buildPageFooter = (pageNum, totalPages) => {
     const f = el("div", { class: "pv-page-footer" });
-    f.appendChild(el("span", {}, `${cfg.title} · ${d.number}${cust ? " · " + cust.companyName : ""}`));
+    f.appendChild(el("span", {}, `${docTitle} · ${d.number}${cust ? " · " + cust.companyName : ""}`));
+    f.appendChild(el("span", { class: "pv-credit" }, appCreditText()));
     f.appendChild(el("span", { class: "page-num" }, `Page ${pageNum} of ${totalPages}`));
     return f;
   };
@@ -394,7 +429,7 @@ const renderPreview = (d, biz, cust) => {
   // -------- Measure heights offscreen --------
   const measureHeight = (nodes) => {
     const holder = el("div", {
-      class: "pv-page",
+      class: pageCls,
       style: { position: "absolute", left: "-99999px", top: "0", visibility: "hidden", height: "auto" }
     });
     nodes.forEach(n => holder.appendChild(n));
@@ -418,7 +453,7 @@ const renderPreview = (d, biz, cust) => {
     const table = buildItemsTable();
     const tbody = table.querySelector("tbody");
     const rows = displayRows.map((entry, i) => tbody.appendChild(buildDisplayRow(entry, i + 1)));
-    const holder = el("div", { class: "pv-page", style: { position: "absolute", left: "-99999px", top: "0", visibility: "hidden", height: "auto" } });
+    const holder = el("div", { class: pageCls, style: { position: "absolute", left: "-99999px", top: "0", visibility: "hidden", height: "auto" } });
     holder.appendChild(table);
     document.body.appendChild(holder);
     const hs = rows.map(r => Math.max(20, r.getBoundingClientRect().height));
@@ -472,6 +507,7 @@ const renderPreview = (d, biz, cust) => {
 
   // -------- Build the book --------
   const book = el("div", { class: "pv-book", id: "preview-doc" });
+  if (ink) book.style.setProperty("--pv-ink", ink);
   const totalPages = distribution.length;
   let itemStart = 0;
 
@@ -480,7 +516,9 @@ const renderPreview = (d, biz, cust) => {
     const isFirst = pageIdx === 0;
     const hasFinish = layout.endsWith("with_finish") || layout === "finish_only";
 
-    const page = el("div", { class: "pv-page" });
+    const page = el("div", { class: pageCls });
+    // On the page itself too: the PDF export copies pages out on their own.
+    if (ink) page.style.setProperty("--pv-ink", ink);
 
     if (isFirst) {
       page.appendChild(buildLetterhead());
