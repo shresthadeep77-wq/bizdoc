@@ -1,13 +1,80 @@
 // ==================== BACKUP ====================
+// When each kind of backup was last made, and how many documents existed then
+// — kept beside the data, not in it, so a backup never carries its own date.
+const BACKUP_META_KEY = "pipomaker_backup_meta";
+const readBackupMeta = () => { try { return JSON.parse(localStorage.getItem(BACKUP_META_KEY)) || {}; } catch (e) { return {}; } };
+const recordBackup = (kind) => {
+  try {
+    const m = readBackupMeta();
+    m[kind] = Date.now();
+    m.docsAtLast = db.documents.length;
+    localStorage.setItem(BACKUP_META_KEY, JSON.stringify(m));
+  } catch (e) { /* storage full or blocked: the reminder simply shows again */ }
+};
+const lastBackupAt = () => { const m = readBackupMeta(); return Math.max(m.drive || 0, m.file || 0) || null; };
+// Due after 7 days, or 10 documents made since, or never — once there is
+// something worth keeping.
+const backupDue = () => {
+  if (!db.documents.length && !db.customers.length && !db.products.length) return null;
+  const m = readBackupMeta(), last = lastBackupAt();
+  if (!last) return { reason: "never" };
+  const days = Math.floor((Date.now() - last) / 86400000);
+  const newDocs = db.documents.length - (m.docsAtLast || 0);
+  if (days >= 7) return { reason: "days", days };
+  if (newDocs >= 10) return { reason: "docs", newDocs };
+  return null;
+};
+const timeAgo = (t) => {
+  if (!t) return "never";
+  const d = Math.floor((Date.now() - t) / 86400000);
+  if (d <= 0) { const h = Math.floor((Date.now() - t) / 3600000); return h <= 0 ? "just now" : `${h} hour${h === 1 ? "" : "s"} ago`; }
+  return d === 1 ? "yesterday" : `${d} days ago`;
+};
+const formatBytes = (n) => n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(0)} KB` : `${(n / 1048576).toFixed(1)} MB`;
+
+// The progress panel for backups and restores: a bar, the percentage, and
+// what is happening. Announced to screen readers as it changes.
+const transferProgress = (title) => {
+  document.querySelectorAll(".xfer").forEach(x => x.remove());
+  const box = el("div", { class: "xfer", role: "status", "aria-live": "polite" });
+  const head = el("div", { class: "xfer-head" });
+  const name = el("span", { class: "xfer-title" }, title);
+  const pct = el("span", { class: "xfer-pct" }, "");
+  head.appendChild(name); head.appendChild(pct);
+  const bar = el("div", { class: "xfer-bar" });
+  const fill = el("span");
+  bar.appendChild(fill);
+  const note = el("div", { class: "xfer-note" }, "Starting…");
+  box.appendChild(head); box.appendChild(bar); box.appendChild(note);
+  document.body.appendChild(box);
+  let last = -1;
+  const close = (ms) => setTimeout(() => { box.classList.add("leaving"); setTimeout(() => box.remove(), 250); }, ms);
+  return {
+    step: (text) => { box.classList.add("indeterminate"); pct.textContent = ""; note.textContent = text; },
+    set: (fraction, label) => {
+      const p = Math.max(0, Math.min(100, Math.round(fraction * 100)));
+      box.classList.remove("indeterminate");
+      fill.style.width = p + "%";
+      pct.textContent = p + "%";
+      if (label && (p !== last || p === 0)) note.textContent = label;
+      last = p;
+    },
+    done: (text) => { box.classList.remove("indeterminate"); fill.style.width = "100%"; pct.textContent = "100%"; note.textContent = text; box.classList.add("ok"); close(1800); },
+    fail: (text) => { box.classList.remove("indeterminate"); note.textContent = text; box.classList.add("bad"); close(5000); },
+  };
+};
+
 const exportBackup = async () => {
   track("backup.exported");
   const filename = `pipomaker_backup_${today()}.json`;
   const blob = new Blob([JSON.stringify(db, null, 2)], { type: "application/json" });
   const savedBk = await writeToFolder(blob, filename, "backups");
   if (savedBk) {
+    recordBackup("file");
     toast(`Backup saved to "${savedBk.name}/backups"`, "ok", 6000);
     return;
   }
+  recordBackup("file");
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url; a.download = filename;
@@ -44,6 +111,17 @@ const scanDeviceData = () => {
       documents: (v.documents || []).length,
     });
   });
+  // The data in use now, when it lives in device storage (IndexedDB) rather
+  // than in one of the localStorage keys swept above.
+  if (typeof storageMode !== "undefined" && storageMode === "idb" && db.businesses.length) {
+    found.push({
+      key: "device storage", data: JSON.parse(JSON.stringify(db)), isCurrent: true,
+      sizeKB: Math.max(1, Math.round(JSON.stringify(db).length / 1024)),
+      names: db.businesses.map(b => b && b.name).filter(Boolean),
+      businesses: db.businesses.length, customers: db.customers.length,
+      products: db.products.length, documents: db.documents.length,
+    });
+  }
   // Richest copy first — most likely the real history.
   found.sort((a, b) => (b.documents + b.products + b.customers) - (a.documents + a.products + a.customers));
   return found;
@@ -103,7 +181,7 @@ const openDeviceRestoreModal = () => {
   const bar = el("div", { class: "action-bar" });
   bar.appendChild(el("button", { class: "btn btn-secondary", onclick: closeModal }, "Close"));
   wrap.appendChild(bar);
-  openModal("Data saved on this device", wrap, { guard: false });
+  openModal("Data saved on this device", wrap, { page: true, guard: false });
 };
 
 const importBackup = () => {
@@ -113,8 +191,13 @@ const importBackup = () => {
   inp.onchange = (e) => {
     const f = e.target.files[0]; if (!f) return;
     const r = new FileReader();
+    const progress = transferProgress("Reading the backup file");
+    progress.set(0, `Reading ${formatBytes(f.size)}`);
+    r.onprogress = (ev) => { if (ev.lengthComputable && ev.total) progress.set(ev.loaded / ev.total, "Reading"); };
+    r.onerror = () => progress.fail("Couldn't read that file");
     r.onload = () => {
       try {
+        progress.done("Read — check it, then replace");
         const imported = JSON.parse(r.result);
         if (!imported.businesses) throw new Error("Invalid backup");
         confirmModal(

@@ -1,13 +1,28 @@
-// ==================== MODALS ====================
+// ==================== MODALS AND PAGES ====================
+// Two ways to show something on top of the current screen:
+// - a page ({ page: true }): fills the screen, with a Back button. Used for
+//   anything you work in — editing a customer or product, building or viewing
+//   a document, settings, reports, imports.
+// - a popup (the default): a small box over the screen. Kept for quick
+//   questions and short choices — confirm, pick a category, rename, move.
+// Both share one stack, so a popup can open over a page and closing it shows
+// the page exactly as it was; Back (on screen, Escape, or the phone's back
+// button) closes one level at a time.
 const openModal = (title, contentEl, opts = {}) => {
-  const bg = el("div", { class: "modal-bg", onclick: (e) => { if (e.target === bg) attemptClose(); } });
+  const page = !!opts.page;
+  const bg = el("div", { class: "modal-bg" + (page ? " as-page" : ""), onclick: (e) => { if (!page && e.target === bg) attemptClose(); } });
   const m = el("div", {
-    class: "modal" + (opts.wide ? " modal-wide" : "") + (opts.settings ? " modal-settings" : "") + (opts.flush ? " modal-flush" : ""),
+    class: "modal" + (page ? " page-view" : "") + (opts.wide ? " modal-wide" : "") + (opts.settings ? " modal-settings" : "") + (opts.flush ? " modal-flush" : ""),
     role: "dialog", "aria-modal": "true", "aria-label": title,
   });
   const h = el("div", { class: "modal-header" });
-  h.appendChild(el("h2", {}, title));
-  h.appendChild(el("button", { class: "modal-close", type: "button", "aria-label": "Close", onclick: () => attemptClose() }, "×"));
+  if (page) {
+    h.appendChild(el("button", { class: "page-back", type: "button", "aria-label": "Back", onclick: () => attemptClose() }, ic("back", "Back")));
+    h.appendChild(el("h2", {}, title));
+  } else {
+    h.appendChild(el("h2", {}, title));
+    h.appendChild(el("button", { class: "modal-close", type: "button", "aria-label": "Close", onclick: () => attemptClose() }, "×"));
+  }
   const body = el("div", { class: "modal-body" });
   body.appendChild(contentEl);
   m.appendChild(h);
@@ -117,10 +132,13 @@ window.addEventListener("popstate", () => {
     return;
   }
   modalHistoryPushed = false;
-  if (modalStack.length) {
-    modalStack = [];
-    render();
-  }
+  if (!modalStack.length) return;
+  // The phone's back button goes back one level, like the on-screen Back:
+  // keep an entry reserved while anything stays open, and ask before
+  // throwing away typed work.
+  history.pushState({ ppmModal: true }, "");
+  modalHistoryPushed = true;
+  attemptClose();
 });
 
 // Styled confirmation modal — replaces native confirm() so destructive actions
@@ -154,7 +172,7 @@ const openBusinessModal = () => {
     closeModal();
     toast(`"${biz.name}" added`);
   });
-  openModal("New business", form);
+  openModal("New business", form, { page: true });
 };
 
 // `onCreated` fires only for a brand-new customer (the caller usually wants to
@@ -169,7 +187,7 @@ const openCustomerModal = (existing, onCreated, onSaved) => {
   if (!Array.isArray(data.discountRules)) data.discountRules = [];
   else data.discountRules = data.discountRules.map(r => ({ ...r }));
   const wrap = el("div");
-  wrap.appendChild(el("div", { style: { fontWeight: 600, marginBottom: 8, color: "#1F4E79" } }, "Bill-to (Customer)"));
+  wrap.appendChild(el("div", { style: { fontWeight: 600, marginBottom: 8, color: "var(--primary)" } }, "Bill-to (Customer)"));
   wrap.appendChild(el("div", { class: "row" }, [
     inputField("Contact Name *", "contactName", data),
     inputField("Company Name *", "companyName", data),
@@ -186,7 +204,7 @@ const openCustomerModal = (existing, onCreated, onSaved) => {
   const shipWrap = el("div");
   const rerenderShip = () => {
     shipWrap.innerHTML = "";
-    shipWrap.appendChild(el("div", { style: { fontWeight: 600, marginBottom: 8, marginTop: 12, color: "#1F4E79" } }, "Ship-to"));
+    shipWrap.appendChild(el("div", { style: { fontWeight: 600, marginBottom: 8, marginTop: 12, color: "var(--primary)" } }, "Ship-to"));
     shipWrap.appendChild(checkboxField("Same as Bill-to", "sameAsBill", data, rerenderShip));
     if (!data.sameAsBill) {
       shipWrap.appendChild(inputField("Registration No.", "regNo", data));
@@ -265,7 +283,7 @@ const openCustomerModal = (existing, onCreated, onSaved) => {
     if (isNew && onCreated) onCreated(data);
     else toast(isNew ? "Customer added" : "Customer saved");
   }}, existing ? "Save" : "Add customer"));
-  openModal(existing ? "Edit customer" : "New customer", wrap);
+  openModal(existing ? "Edit customer" : "New customer", wrap, { page: true });
 };
 
 // Recompute totals for an already-saved document (used when bulk-updating a
@@ -503,7 +521,7 @@ const openProductModal = (existing) => {
     toast(isNew ? "Product added" : "Product saved");
     if (existing && oldRate !== newRate) offerRateUpdate(existing, oldRate, newRate);
   }}, existing ? "Save" : "Add product"));
-  openModal(existing ? "Edit product" : "New product", wrap);
+  openModal(existing ? "Edit product" : "New product", wrap, { page: true });
 };
 
 const openBulkProductModal = () => {
@@ -531,5 +549,5 @@ const openBulkProductModal = () => {
     closeModal(); render();
     toast(skipped ? `Added ${added}, skipped ${skipped} (missing description)` : `Added ${added} product${added === 1 ? "" : "s"}`);
   }}, "Add all"));
-  openModal("Bulk add products", wrap);
+  openModal("Bulk add products", wrap, { page: true });
 };

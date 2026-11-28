@@ -41,8 +41,8 @@ const openDocPreview = (d) => {
   } catch (e) {
     console.error("Preview failed for", d.type, d.number, e);
     const errBox = el("div", { style: { padding: "24px" } });
-    errBox.appendChild(el("div", { style: { fontWeight: 700, color: "#b91c1c", marginBottom: "8px" } }, "Couldn't build the preview."));
-    errBox.appendChild(el("div", { style: { fontSize: "13px", color: "#555" } },
+    errBox.appendChild(el("div", { style: { fontWeight: 700, color: "var(--danger)", marginBottom: "8px" } }, "Couldn't build the preview."));
+    errBox.appendChild(el("div", { style: { fontSize: "13px", color: "var(--muted)" } },
       `Something in this document is missing or damaged (${e.message}). Open it with Edit, check the customer and line items, and save again.`));
     const fix = el("div", { class: "action-bar" });
     fix.appendChild(el("button", { class: "btn btn-secondary", onclick: closeModal }, "Close"));
@@ -110,5 +110,5 @@ const openDocPreview = (d) => {
   }
   wrap.appendChild(actions);
 
-  openModal(`${d.type} #${d.number}`, wrap, { wide: true });
+  openModal(`${d.type} #${d.number}`, wrap, { page: true, wide: true });
 };

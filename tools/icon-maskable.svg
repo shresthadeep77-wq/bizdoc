@@ -4,21 +4,21 @@
        80% safe zone. Keep in step with icon.svg. -->
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#2a639a"/>
-      <stop offset="1" stop-color="#163a5c"/>
+      <stop offset="0" stop-color="#3d4ab0"/>
+      <stop offset="1" stop-color="#1a2150"/>
     </linearGradient>
   </defs>
   <rect width="512" height="512" fill="url(#bg)"/>
   <g transform="translate(51.2 51.2) scale(0.8)">
   <!-- the document: a sheet with its top-right corner folded -->
   <path d="M172 100H298L376 178V384Q376 412 348 412H172Q144 412 144 384V128Q144 100 172 100Z" fill="#ffffff"/>
-  <path d="M298 100V150Q298 178 326 178H376Z" fill="#b8cde3"/>
+  <path d="M298 100V150Q298 178 326 178H376Z" fill="#bcc3ec"/>
   <!-- lines of text on it -->
-  <rect x="184" y="206" width="116" height="20" rx="10" fill="#cddbea"/>
-  <rect x="184" y="248" width="150" height="20" rx="10" fill="#cddbea"/>
-  <rect x="184" y="290" width="92" height="20" rx="10" fill="#cddbea"/>
+  <rect x="184" y="206" width="116" height="20" rx="10" fill="#d2d7f1"/>
+  <rect x="184" y="248" width="150" height="20" rx="10" fill="#d2d7f1"/>
+  <rect x="184" y="290" width="92" height="20" rx="10" fill="#d2d7f1"/>
   <!-- done: a tick in a badge, cut out from the sheet by a ring of background -->
-  <circle cx="356" cy="370" r="94" fill="#1d4f7d"/>
+  <circle cx="356" cy="370" r="94" fill="#25307f"/>
   <circle cx="356" cy="370" r="76" fill="#22a05a"/>
   <path d="M318 371L344 397L395 344" fill="none" stroke="#ffffff" stroke-width="24" stroke-linecap="round" stroke-linejoin="round"/>
   </g>

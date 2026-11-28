@@ -97,6 +97,15 @@ Inside the app, each tab is a real address (`#/customers`, `#/products`,
 `#/documents`). The browser tab, the heading and the breadcrumb follow it. The
 canonical link deliberately does not — a fragment is not a separate URL.
 
+### The blog
+
+Each post is one entry in `src/site/blog/posts.json` (`slug`, `title`,
+`description`, `date` as YYYY-MM-DD, optional `updated` and `icon3d`) plus its text
+in `src/site/blog/<slug>.html`. `node build.js` makes the post page, the blog
+index, the three latest on the home page, the RSS feed at `blog/feed.xml`, and
+the sitemap and llms.txt entries. Use `{{root}}` for links to other pages and
+`{{icon3d:name}}` for an icon.
+
 ### Structured data
 
 `SoftwareApplication`, `Organization`, `WebSite` and `BreadcrumbList` are emitted
@@ -161,6 +170,7 @@ file for that case.
 | the admin dashboard | `src/admin/` |
 | the guide pages' wording | `src/site/body-*.html` |
 | titles, descriptions, the sitemap | `src/site/pages.json` |
+| blog posts | `src/site/blog/posts.json` (the list) + `src/site/blog/<slug>.html` (each post) |
 
 ---
 

@@ -118,11 +118,25 @@ const renderDashboard = () => {
   const expiring = docs.map(d => ({ d, x: docExpiryState(d) })).filter(r => r.x)
     .sort((a, b) => a.x.days - b.x.days).slice(0, 5);
   const drafts = docs.filter(d => d.status === "Draft");
-  if (!expiring.length && !drafts.length) {
+  // Everything lives on this device until it is backed up, so an overdue
+  // backup comes before anything else here.
+  const due = backupDue();
+  if (due) {
+    const box = el("div", { class: "dash-backup" });
+    const txt = el("div", { class: "dash-backup-text" });
+    txt.appendChild(el("strong", {}, due.reason === "never" ? "Not backed up yet" : "Time to back up"));
+    txt.appendChild(el("span", {}, due.reason === "never"
+      ? "Your data is only on this device. Save a copy to your Google Drive."
+      : due.reason === "days" ? `Last backup was ${due.days} days ago.` : `${due.newDocs} documents made since the last backup.`));
+    box.appendChild(txt);
+    box.appendChild(el("button", { class: "btn btn-primary", type: "button", onclick: (e) => gdriveBackup(e.currentTarget) }, ic("cloud", "Back up to Google Drive")));
+    attention.appendChild(box);
+  }
+  if (!expiring.length && !drafts.length && !due) {
     attention.appendChild(el("p", { class: "dash-empty" }, docs.length
       ? "Nothing waiting — no drafts, and no quotations or proformas about to expire."
       : "Documents that are still drafts or about to expire will appear here."));
-  } else {
+  } else if (expiring.length || drafts.length) {
     const ul = el("ul", { class: "dash-attn-list" });
     expiring.forEach(({ d, x }) => {
       const cust = db.customers.find(c => c.id === d.customerId);
@@ -177,6 +191,9 @@ const renderDashboard = () => {
   }
   pair.appendChild(monthCard);
   if (docs.length || doneCount === steps.length) wrap.appendChild(pair);
+
+  // ---- Reports (11b-dash-reports.js), once there is something to count ----
+  if (docs.length) wrap.appendChild(renderDashReports());
 
   // ---- Recent -------------------------------------------------------------
   const recent = docs.slice(-6).reverse();

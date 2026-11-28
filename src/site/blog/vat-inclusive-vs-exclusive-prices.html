@@ -1,0 +1,55 @@
+<p>Here is a mistake that costs businesses customers: a product is sold at Rs 113, that
+price already includes 13% VAT, and the invoice adds 13% on top anyway. The customer is
+billed Rs 127.69 for something that should cost Rs 113. Nobody meant to overcharge —
+the invoice simply didn't know the price already contained the VAT.</p>
+
+<h2>Which kind of price do you have?</h2>
+<p>Every price on your list is one of two kinds:</p>
+<ul>
+  <li><strong>VAT-exclusive</strong> — the price before VAT. VAT is added on the invoice.
+  Common for trade and wholesale price lists.</li>
+  <li><strong>VAT-inclusive</strong> — the price the customer actually pays, with VAT
+  already inside it. Common for retail and printed MRP-style prices.</li>
+</ul>
+<p>The two can live in the same business. Pipes might be priced excluding VAT while
+fittings are priced including it, and some items may not carry VAT at all.</p>
+
+<h2>Taking VAT out of an inclusive price</h2>
+<p>An invoice shows rates without VAT and adds the VAT once, at the bottom. So a
+VAT-inclusive price has to be split first:</p>
+<p class="formula">Rate without VAT = price ÷ (1 + VAT rate ÷ 100)</p>
+<p>At 13%, a price of Rs 113 becomes 113 ÷ 1.13 = <strong>Rs 100</strong>. The invoice
+then shows:</p>
+<div class="table-wrap">
+<table>
+  <caption class="sr-only">An invoice for one item priced at Rs 113 including 13% VAT</caption>
+  <tbody>
+    <tr><th scope="row">Rate (excluding VAT)</th><td>100.00</td></tr>
+    <tr><th scope="row">VAT @ 13%</th><td>13.00</td></tr>
+    <tr><th scope="row">Total</th><td><strong>113.00</strong></td></tr>
+  </tbody>
+</table>
+</div>
+<p>The customer pays exactly the price they were quoted. A price that excludes VAT needs
+no splitting: Rs 100 stays Rs 100, and 13% is added to reach Rs 113.</p>
+
+<h2>Discounts come before VAT</h2>
+<p>A discount is taken off the rate without VAT, and VAT is then worked out on what is
+left. With a 50% discount on that same Rs 113 item, the rate is Rs 100, the discounted
+rate Rs 50, VAT Rs 6.50, and the total Rs 56.50. Working the discount out on the
+VAT-inclusive price and then adding VAT again is the same double charge in disguise.</p>
+
+<h2>Round at the end, not in the middle</h2>
+<p>113 ÷ 1.13 is a tidy 100, but most prices are not. Rs 100 including 13% VAT is
+Rs 88.4955… without it. Round that to 88.50 too early, multiply by a few hundred units,
+and the total drifts by rupees. Keep the full figure while calculating and round each
+amount only when it is shown.</p>
+
+<h2>How PI &amp; PO Maker handles it</h2>
+<p>You tell it once, per product category: the VAT rate, and whether prices entered
+there already include VAT. Every product in that category follows the setting, and each
+line on an invoice shows its rate without VAT, its discounted rate and its total. VAT is
+added once, in the summary, grouped by rate when an invoice mixes, say, 13% and 0%
+items. The figures are rounded only when shown, so the summary always adds up.</p>
+<p>Read more about <a href="{{root}}products/">products and categories</a>, or
+<a href="{{root}}app/">open the app</a> to set your categories' VAT.</p>

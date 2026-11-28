@@ -92,7 +92,7 @@ const openBulkCustomerModal = () => {
     closeModal(); render();
     toast(skipped ? `Added ${added}, skipped ${skipped} (missing name/phone)` : `Added ${added} customer${added === 1 ? "" : "s"}`);
   }}, "Add all"));
-  openModal("Bulk add customers", wrap);
+  openModal("Bulk add customers", wrap, { page: true });
 };
 
 // Read-only customer detail preview.

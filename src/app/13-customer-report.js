@@ -193,7 +193,7 @@ const openCustomerReport = (c) => {
   pdfB.addEventListener("click", () => downloadReportPDF(rpt, `report_${safeFilePart(c.companyName, 40)}_${today()}.pdf`, pdfB));
   bar.appendChild(pdfB);
   wrap.appendChild(bar);
-  openModal(`Report — ${c.companyName}`, wrap, { wide: true, guard: false });
+  openModal(`Report — ${c.companyName}`, wrap, { page: true, wide: true, guard: false });
 };
 
 // Renders any report element to an A4 PDF.
@@ -204,7 +204,7 @@ const downloadReportPDF = async (elm, filename, btn) => {
     // First export of the session fetches the PDF libraries (see 00-pdf-libs.js).
     if (!(await ensurePdfLibs())) return;
     const { jsPDF } = window.jspdf;
-    const canvas = await html2canvas(elm, { scale: 2, backgroundColor: "#fff" });
+    const canvas = await snapshot(elm, { scale: 2, backgroundColor: "#fff" });
     const img = canvas.toDataURL("image/jpeg", 0.92);
     const pdf = new jsPDF({ unit: "mm", format: "a4", orientation: "portrait" });
     const pw = pdf.internal.pageSize.getWidth(), ph = pdf.internal.pageSize.getHeight();
@@ -247,7 +247,7 @@ const openCustomerPreview = (c) => {
   actions.appendChild(el("button", { class: "btn btn-secondary", onclick: () => { closeModal(); openCustomerReport(c); } }, ic("chart", "Report")));
   actions.appendChild(el("button", { class: "btn btn-primary", onclick: () => { closeModal(); openCustomerModal(c); } }, ic("edit", "Edit")));
   wrap.appendChild(actions);
-  openModal(c.companyName, wrap, { guard: false });
+  openModal(c.companyName, wrap, { page: true, guard: false });
 };
 
 const renderCustomerItem = (c) => {

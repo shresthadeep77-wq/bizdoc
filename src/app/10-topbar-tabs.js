@@ -21,7 +21,13 @@ const renderTopbar = () => {
     sw.appendChild(opt);
   });
   sw.appendChild(el("option", { value: "__new__" }, "+ Add business…"));
-  bar.appendChild(sw);
+  const right = el("div", { class: "topbar-right" });
+  const dark = resolvedTheme() === "dark";
+  right.appendChild(el("button", { class: "theme-toggle", type: "button",
+    "aria-label": dark ? "Switch to light mode" : "Switch to dark mode", title: dark ? "Light mode" : "Dark mode",
+    onclick: () => { setTheme(resolvedTheme() === "dark" ? "light" : "dark"); render(); } }, ic(dark ? "sun" : "moon")));
+  right.appendChild(sw);
+  bar.appendChild(right);
   return bar;
 };
 
@@ -33,6 +39,7 @@ const renderTabs = () => {
     ["customers", "Customers", "people"],
     ["products", "Products", "box"],
     ["documents", "Documents", "document"],
+    ["reports", "Reports", "reports"],
     ["settings", "Settings", "settings"],
   ];
   items.forEach(([k, label, iconName]) => {
