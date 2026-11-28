@@ -282,15 +282,18 @@ const renderPreview = (d, biz, cust) => {
         if (b.notes) b.notes.split("\n").forEach(line => { if (line.trim()) details.appendChild(el("div", {}, line)); });
         bankRow.appendChild(details);
         if (showQR) {
-          const qrText = bankQRText(b);
+          const qrText = bankQRText(b, d, biz);
+          const qrAmt = qrAmountFor(d, biz);
+          const qrLogo = biz.qrLogo !== false ? (biz.logo || "") : "";
           const qrLabel = "Scan-to-pay QR code for "
-            + [b.bankName, b.accountName, b.accountNumber ? "account " + b.accountNumber : ""]
+            + [b.bankName, b.accountName, b.accountNumber ? "account " + b.accountNumber : "", qrAmt ? `amount ${d.currency || biz.currency || "NPR"} ${fmt(qrAmt)}` : ""]
               .filter(Boolean).join(", ");
-          const qrImg = qrText ? makeQRImg(qrText, 96, "L", qrLabel) : null;
+          const qrImg = qrText ? makeQRImg(qrText, qrLogo ? 104 : 96, "L", qrLabel, { logo: qrLogo }) : null;
           if (qrImg) {
             const qrBox = el("div", { style: { textAlign: "center", flexShrink: "0" } });
             qrBox.appendChild(qrImg);
-            qrBox.appendChild(el("div", { style: { fontSize: "8px", color: "#555", marginTop: "2px" } }, "Scan to pay"));
+            qrBox.appendChild(el("div", { style: { fontSize: "8px", color: "#555", marginTop: "2px" } },
+              qrAmt ? `Scan to pay ${d.currency || biz.currency || "NPR"} ${fmt(qrAmt)}` : "Scan to pay"));
             bankRow.appendChild(qrBox);
           }
         }

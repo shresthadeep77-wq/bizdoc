@@ -1265,6 +1265,17 @@ html:not(.entering) .content .list-item,
 html:not(.entering) .content .dash-hero,
 html:not(.entering) .content .status-badge,
 html:not(.entering) .content .empty-icon { animation: none; }
+
+/* Settings → Bank accounts → Payment QR */
+.qr-settings { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--divider); }
+.qr-modes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.qr-mode { display: flex; flex-direction: column; gap: 4px; text-align: left; padding: 12px; border-radius: var(--radius-sm); background: var(--surface); color: var(--text); box-shadow: var(--shadow-sm); }
+.qr-mode strong { font-size: 13.5px; color: var(--primary); }
+.qr-mode span { font-size: 12px; color: var(--muted); line-height: 1.4; }
+.qr-mode.active { box-shadow: inset 0 0 0 2px var(--primary); }
+.qr-sample { display: flex; align-items: center; gap: 14px; margin-top: 12px; }
+.qr-sample img { border-radius: 6px; box-shadow: 0 0 0 1px var(--rule); flex: none; }
+@media (max-width: 520px) { .qr-modes { grid-template-columns: 1fr; } }
 </style>
 </head>
 <body>
@@ -4468,28 +4479,88 @@ const bankNameFromCode = (code) => (NEPAL_BANK_CODES.find(([c]) => c === code) |
 // ecLevel matches the source generator ("L" for the bank payment format).
 // `alt` describes what scanning the code actually does — a screen reader user
 // gets no information at all from the image itself.
-const makeQRImg = (text, px = 96, ecLevel = "L", alt = "QR code") => {
+//
+// With opts.logo (an image data URL) the logo sits in the middle on a white
+// tile. That covers some of the code, so the code is made with the highest
+// error correction ("H", which survives about 30% damage) and the tile is kept
+// to 20% of the width — 4% of the area — well inside that. Checked with a
+// decoder at print size: reads down to about 3 pixels per module.
+const makeQRImg = (text, px = 96, ecLevel = "L", alt = "QR code", opts = {}) => {
   try {
-    const qr = window.__qrcode(0, ecLevel);
+    const logo = opts.logo || "";
+    const qr = window.__qrcode(0, logo ? (opts.ec || "H") : ecLevel);
     qr.addData(text);
     qr.make();
-    const count = qr.getModuleCount();
-    const cell = Math.max(2, Math.floor(px / (count + 2)));
-    const url = qr.createDataURL(cell, cell); // second arg = margin cells
-    return el("img", { src: url, alt, style: { width: px + "px", height: px + "px", display: "block" } });
+    const n = qr.getModuleCount(), quiet = 2;
+    // Drawn at 4× the shown size so it stays sharp in the PDF and on paper.
+    const cell = Math.max(2, Math.ceil(px * 4 / (n + quiet * 2)));
+    const size = cell * (n + quiet * 2);
+    const c = document.createElement("canvas");
+    c.width = c.height = size;
+    const g = c.getContext("2d");
+    g.fillStyle = "#fff"; g.fillRect(0, 0, size, size);
+    g.fillStyle = "#000";
+    for (let r = 0; r < n; r++) for (let k = 0; k < n; k++) {
+      if (qr.isDark(r, k)) g.fillRect((k + quiet) * cell, (r + quiet) * cell, cell, cell);
+    }
+    const img = el("img", { src: c.toDataURL("image/png"), alt, style: { width: px + "px", height: px + "px", display: "block" } });
+    if (logo) {
+      const li = new Image();
+      li.onload = () => {
+        const tile = Math.round(size * (opts.tile || 0.2)), pad = Math.round(tile * 0.1);
+        const x = Math.round((size - tile) / 2);
+        g.fillStyle = "#fff";
+        const r = Math.round(tile * 0.18);
+        g.beginPath();
+        g.moveTo(x + r, x); g.arcTo(x + tile, x, x + tile, x + tile, r); g.arcTo(x + tile, x + tile, x, x + tile, r);
+        g.arcTo(x, x + tile, x, x, r); g.arcTo(x, x, x + tile, x, r); g.closePath(); g.fill();
+        // Fit the logo inside the tile, keeping its shape.
+        const inner = tile - pad * 2;
+        // An SVG without width/height reports 0×0: treat it as square.
+        const lw = li.naturalWidth || li.width || inner, lh = li.naturalHeight || li.height || inner;
+        const ratio = Math.min(inner / lw, inner / lh);
+        const w = lw * ratio, h = lh * ratio;
+        g.drawImage(li, x + pad + (inner - w) / 2, x + pad + (inner - h) / 2, w, h);
+        img.src = c.toDataURL("image/png");
+      };
+      li.src = logo;
+    }
+    return img;
   } catch (e) { return null; }
 };
 // Payload encoded into a bank's payment QR. Exact JSON shape the wallet scanner
 // expects: {accountNumber, accountName, bankCode}. bankCode is the SWIFT/BIC.
 // Returns "" when the required fields aren't present, so no QR is drawn.
-const bankQRText = (b) => {
+//
+// Static (the default): the account only — the same code on every document.
+// Dynamic: this document's amount and number are added as "amount" and
+// "remarks". Banking apps that read those fill them in for the customer; an
+// app that doesn't still opens the account. Only for documents that ask to be
+// paid (tax invoices and proformas) and that have a total.
+const DYNAMIC_QR_TYPES = ["INV", "PI"];
+const bankQRText = (b, d, biz) => {
   const bankCode = (b.bankCode || b.swift || "").trim();
   if (!b.accountNumber || !b.accountName || !bankCode) return "";
-  return JSON.stringify({
+  const payload = {
     accountNumber: b.accountNumber,
     accountName: b.accountName,
     bankCode: bankCode
-  });
+  };
+  const amt = qrAmountFor(d, biz);
+  if (amt) {
+    payload.amount = amt;
+    // The number already says what it is when it starts with letters (INV-2026-0001).
+    payload.remarks = (/^[A-Za-z]/.test(d.number || "") ? String(d.number) : `${d.type} ${d.number}`).slice(0, 30);
+  }
+  return JSON.stringify(payload);
+};
+// The amount a dynamic QR carries for this document, or 0 for none. Rupees
+// only: a bank app reads the amount as NPR, so a USD invoice keeps a static QR.
+const qrAmountFor = (d, biz) => {
+  if (!d || !biz || biz.qrMode !== "dynamic" || !DYNAMIC_QR_TYPES.includes(d.type)) return 0;
+  if ((d.currency || biz.currency || "NPR") !== "NPR") return 0;
+  const t = Number(d.totals && d.totals.total) || 0;
+  return t > 0 ? Math.round(t * 100) / 100 : 0;
 };
 
 // ==================== CATEGORY TREE & DISCOUNTS ====================
@@ -8432,6 +8503,7 @@ const renderBusinessForm = (existing, onSave) => {
     renderBanksList();
   }}, "+ Add bank account"));
   wrap.appendChild(banksBox);
+  wrap.appendChild(renderQRSettings(data));
     return wrap;
   };
   sections.docdefaults = () => {
@@ -8614,6 +8686,55 @@ const openSettingsModal = () => {
   } }, "Save changes"));
 
   openModal("Settings", wrap, { page: true, settings: true, footer: bar });
+};
+
+// Payment QR: static or dynamic, and the logo in the middle. Kept on the
+// business, so every document from it follows the same choice.
+const renderQRSettings = (data) => {
+  if (!data.qrMode) data.qrMode = "static";
+  if (data.qrLogo === undefined) data.qrLogo = true;
+  const box = el("div", { class: "qr-settings" });
+  box.appendChild(el("h3", { class: "look-h" }, "Payment QR"));
+  const sample = el("div", { class: "qr-sample" });
+  const draw = () => {
+    group.innerHTML = "";
+    [["static", "Static", "Account only. The same QR on every document; the customer types the amount."],
+     ["dynamic", "Dynamic", "Adds each invoice's and proforma's amount and number. Bank apps that support it fill them in."]]
+      .forEach(([value, label, hint]) => {
+        const on = data.qrMode === value;
+        const b = el("button", { type: "button", role: "radio", "aria-checked": on ? "true" : "false", class: "qr-mode" + (on ? " active" : ""),
+          onclick: () => { data.qrMode = value; draw(); } });
+        b.appendChild(el("strong", {}, label));
+        b.appendChild(el("span", {}, hint));
+        group.appendChild(b);
+      });
+    // A sample built from the first account that can make a QR.
+    sample.innerHTML = "";
+    const acct = (data.banks || []).find(b => bankQRText(b));
+    if (!acct) { sample.appendChild(el("p", { class: "look-hint" }, "Add an account with its bank selected to see the QR here.")); return; }
+    const demo = { type: "INV", number: "SAMPLE-0001", totals: { total: 12345 } };
+    const text = bankQRText(acct, demo, data);
+    const img = makeQRImg(text, 128, "L", "Sample payment QR", { logo: data.qrLogo !== false ? data.logo : "" });
+    if (img) sample.appendChild(img);
+    sample.appendChild(el("span", { class: "look-hint" }, data.qrMode === "dynamic"
+      ? ((data.currency || "NPR") === "NPR"
+        ? `Sample for an invoice of NPR ${fmt(12345)}. Test it with your own banking app before relying on it.`
+        : "Dynamic QRs carry rupee amounts only, so documents in other currencies keep the static QR.")
+      : "Same code on every document."));
+  };
+  const group = el("div", { class: "qr-modes", role: "radiogroup", "aria-label": "Payment QR type" });
+  box.appendChild(group);
+  const logoRow = el("label", { class: "chip-check", style: { width: "auto", marginTop: "10px" } });
+  const cb = el("input", { type: "checkbox" });
+  cb.checked = data.qrLogo !== false;
+  cb.disabled = !data.logo;
+  cb.addEventListener("change", (e) => { data.qrLogo = e.target.checked; draw(); });
+  logoRow.appendChild(cb);
+  logoRow.appendChild(el("span", {}, data.logo ? "Put our logo in the middle of the QR" : "Put our logo in the middle of the QR (add a logo first, under Logo & signature)"));
+  box.appendChild(logoRow);
+  box.appendChild(sample);
+  draw();
+  return box;
 };
 
 // Light, dark, or the device's own setting. Applies at once; it is a choice for
@@ -10894,15 +11015,18 @@ const renderPreview = (d, biz, cust) => {
         if (b.notes) b.notes.split("\n").forEach(line => { if (line.trim()) details.appendChild(el("div", {}, line)); });
         bankRow.appendChild(details);
         if (showQR) {
-          const qrText = bankQRText(b);
+          const qrText = bankQRText(b, d, biz);
+          const qrAmt = qrAmountFor(d, biz);
+          const qrLogo = biz.qrLogo !== false ? (biz.logo || "") : "";
           const qrLabel = "Scan-to-pay QR code for "
-            + [b.bankName, b.accountName, b.accountNumber ? "account " + b.accountNumber : ""]
+            + [b.bankName, b.accountName, b.accountNumber ? "account " + b.accountNumber : "", qrAmt ? `amount ${d.currency || biz.currency || "NPR"} ${fmt(qrAmt)}` : ""]
               .filter(Boolean).join(", ");
-          const qrImg = qrText ? makeQRImg(qrText, 96, "L", qrLabel) : null;
+          const qrImg = qrText ? makeQRImg(qrText, qrLogo ? 104 : 96, "L", qrLabel, { logo: qrLogo }) : null;
           if (qrImg) {
             const qrBox = el("div", { style: { textAlign: "center", flexShrink: "0" } });
             qrBox.appendChild(qrImg);
-            qrBox.appendChild(el("div", { style: { fontSize: "8px", color: "#555", marginTop: "2px" } }, "Scan to pay"));
+            qrBox.appendChild(el("div", { style: { fontSize: "8px", color: "#555", marginTop: "2px" } },
+              qrAmt ? `Scan to pay ${d.currency || biz.currency || "NPR"} ${fmt(qrAmt)}` : "Scan to pay"));
             bankRow.appendChild(qrBox);
           }
         }
@@ -12031,6 +12155,7 @@ const renderAppFooter = (tab) => {
   } catch (e) { /* best-effort — never block the app from starting */ }
 })();
 </script>
+
 
 </body>
 </html>

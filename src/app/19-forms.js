@@ -513,6 +513,7 @@ const renderBusinessForm = (existing, onSave) => {
     renderBanksList();
   }}, "+ Add bank account"));
   wrap.appendChild(banksBox);
+  wrap.appendChild(renderQRSettings(data));
     return wrap;
   };
   sections.docdefaults = () => {
@@ -695,6 +696,55 @@ const openSettingsModal = () => {
   } }, "Save changes"));
 
   openModal("Settings", wrap, { page: true, settings: true, footer: bar });
+};
+
+// Payment QR: static or dynamic, and the logo in the middle. Kept on the
+// business, so every document from it follows the same choice.
+const renderQRSettings = (data) => {
+  if (!data.qrMode) data.qrMode = "static";
+  if (data.qrLogo === undefined) data.qrLogo = true;
+  const box = el("div", { class: "qr-settings" });
+  box.appendChild(el("h3", { class: "look-h" }, "Payment QR"));
+  const sample = el("div", { class: "qr-sample" });
+  const draw = () => {
+    group.innerHTML = "";
+    [["static", "Static", "Account only. The same QR on every document; the customer types the amount."],
+     ["dynamic", "Dynamic", "Adds each invoice's and proforma's amount and number. Bank apps that support it fill them in."]]
+      .forEach(([value, label, hint]) => {
+        const on = data.qrMode === value;
+        const b = el("button", { type: "button", role: "radio", "aria-checked": on ? "true" : "false", class: "qr-mode" + (on ? " active" : ""),
+          onclick: () => { data.qrMode = value; draw(); } });
+        b.appendChild(el("strong", {}, label));
+        b.appendChild(el("span", {}, hint));
+        group.appendChild(b);
+      });
+    // A sample built from the first account that can make a QR.
+    sample.innerHTML = "";
+    const acct = (data.banks || []).find(b => bankQRText(b));
+    if (!acct) { sample.appendChild(el("p", { class: "look-hint" }, "Add an account with its bank selected to see the QR here.")); return; }
+    const demo = { type: "INV", number: "SAMPLE-0001", totals: { total: 12345 } };
+    const text = bankQRText(acct, demo, data);
+    const img = makeQRImg(text, 128, "L", "Sample payment QR", { logo: data.qrLogo !== false ? data.logo : "" });
+    if (img) sample.appendChild(img);
+    sample.appendChild(el("span", { class: "look-hint" }, data.qrMode === "dynamic"
+      ? ((data.currency || "NPR") === "NPR"
+        ? `Sample for an invoice of NPR ${fmt(12345)}. Test it with your own banking app before relying on it.`
+        : "Dynamic QRs carry rupee amounts only, so documents in other currencies keep the static QR.")
+      : "Same code on every document."));
+  };
+  const group = el("div", { class: "qr-modes", role: "radiogroup", "aria-label": "Payment QR type" });
+  box.appendChild(group);
+  const logoRow = el("label", { class: "chip-check", style: { width: "auto", marginTop: "10px" } });
+  const cb = el("input", { type: "checkbox" });
+  cb.checked = data.qrLogo !== false;
+  cb.disabled = !data.logo;
+  cb.addEventListener("change", (e) => { data.qrLogo = e.target.checked; draw(); });
+  logoRow.appendChild(cb);
+  logoRow.appendChild(el("span", {}, data.logo ? "Put our logo in the middle of the QR" : "Put our logo in the middle of the QR (add a logo first, under Logo & signature)"));
+  box.appendChild(logoRow);
+  box.appendChild(sample);
+  draw();
+  return box;
 };
 
 // Light, dark, or the device's own setting. Applies at once; it is a choice for

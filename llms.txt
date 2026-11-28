@@ -18,7 +18,7 @@ to one country.
 - [Products](https://shresthadeep77-wq.github.io/bizdoc/products/): Hold part numbers, descriptions, units, rates, weights and HSN codes in a searchable catalogue with categories, bulk rate updates and CSV import and export.
 - [Offline & install](https://shresthadeep77-wq.github.io/bizdoc/offline/): Install PI & PO Maker to your home screen or desktop and raise documents with no internet at all. How the offline cache works and how to move your data between devices.
 - [Blog](https://shresthadeep77-wq.github.io/bizdoc/blog/): Practical guides on proforma invoices, quotations, purchase orders and getting VAT right on your documents — for small trading and manufacturing businesses.
-- [Privacy](https://shresthadeep77-wq.github.io/bizdoc/privacy/): There is no account, no server and no analytics. Everything you type is stored in your own browser's localStorage and is only sent anywhere if you explicitly back it up to Google Drive.
+- [Privacy](https://shresthadeep77-wq.github.io/bizdoc/privacy/): There is no account and no server. Everything you type is stored in your own browser and is only sent anywhere if you explicitly back it up to Google Drive.
 - [The app itself](https://shresthadeep77-wq.github.io/bizdoc/app/): the tool, which is what the site is for.
 
 ## Blog

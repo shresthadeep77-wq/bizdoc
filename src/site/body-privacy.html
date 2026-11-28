@@ -4,14 +4,13 @@ because the app does very little.</p>
 <h2>There is no server</h2>
 <p>PI &amp; PO Maker is a static page. Once it has loaded, there is no backend it talks
 to, no API it posts to and nowhere for your documents to be sent. Businesses,
-customers, products and documents are written to <code>localStorage</code> in your own
-browser, under a single key, on the device you are using.</p>
+customers, products and documents are written to your own browser's storage
+(<code>IndexedDB</code>), on the device you are using.</p>
 
 <h2>No account, no cookies, no third parties</h2>
 <ul>
   <li>There is no sign-up and no login.</li>
-  <li>No third-party analytics or telemetry service is loaded. Nothing is sent to
-      Google Analytics, Plausible, Sentry or anything like them.</li>
+{{analyticsNote}}
   <li>The app sets no cookies and no tracking identifiers.</li>
   <li>There are no advertising or social scripts on the page.</li>
 </ul>
@@ -32,6 +31,7 @@ that a search took place.</p>
 the recording off entirely and delete what is stored. Your documents are not
 affected either way.</p>
 
+{{analyticsSection}}
 <h2>The two things that do leave your device</h2>
 <p>Both are off until you start them, and neither runs in the background.</p>
 <h3>Google Drive backup</h3>

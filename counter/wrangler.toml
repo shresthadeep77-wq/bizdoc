@@ -1,0 +1,14 @@
+# Cloudflare settings for the visitor counter. setup.ps1 fills in database_id.
+name = "bizdoc-counter"
+main = "worker.js"
+compatibility_date = "2025-01-01"
+workers_dev = true
+
+[vars]
+SITE_ORIGIN = "https://shresthadeep77-wq.github.io"
+SITE_BASE = "/bizdoc/"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "bizdoc-counter"
+database_id = "19606889-e134-40af-bd21-619b33bf76fe"

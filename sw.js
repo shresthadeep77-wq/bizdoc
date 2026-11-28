@@ -5,7 +5,7 @@
 //
 // Strategy: network-first for pages, so a new deploy is picked up on the next
 // online visit; cache-first for everything else.
-const CACHE = "pipo-v9"; // v9: dark mode, IndexedDB storage — bump whenever a cached asset changes
+const CACHE = "pipo-v10"; // v10: payment QR options, visitor counter — bump whenever a cached asset changes
 // The app moved to /app/; the root is now the public landing page.
 const APP = "./app/";
 const HOME = "./";
