@@ -1594,6 +1594,120 @@ label { margin-bottom: 2px; }
 .repeat-mark { color: var(--primary); font-weight: 700; margin-left: 4px; }
 .dash-links { display: inline-flex; gap: 14px; }
 .pay-list li .btn { flex: none; padding: 4px 12px; }
+
+/* ==================== DESKTOP SHELL ==================== */
+/* Phone and tablet: the sidebar wrapper is invisible — the top bar and the tab
+   row behave exactly as before. */
+.app-side { display: contents; }
+.side-only { display: none; }
+
+/* Wide screens: one ink-blue sidebar, like the cover of a bill book, with the
+   open section drawn as a paper index tab joined to the page beside it. */
+@media (min-width: 1100px) {
+  :root { --topbar-h: 0px; --side-w: 232px; }
+  .app { display: grid; grid-template-columns: var(--side-w) minmax(0, 1fr); min-height: 100vh; }
+  .app-side {
+    display: flex; flex-direction: column; position: sticky; top: 0; height: 100vh; z-index: 40;
+    background: var(--ink-fill, var(--primary)); color: #fff; padding: 18px 0 14px 14px; overflow-y: auto; overflow-x: hidden;
+  }
+  /* Holes punched down the cover's right edge (the top bar's, turned on its side). */
+  .app-side::after {
+    content: ""; position: absolute; top: 0; bottom: 0; right: 0; width: 6px; pointer-events: none;
+    background: radial-gradient(circle at 6px 5px, var(--bg) 2.3px, transparent 2.7px) 0 0 / 6px 12px repeat-y;
+  }
+  .app-side .topbar {
+    position: static; height: auto; padding: 0 14px 0 0; background: transparent; box-shadow: none;
+    flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 16px;
+  }
+  .app-side .topbar::after { display: none; }
+  .app-side .brand-title { padding: 0 4px; }
+  .app-side .brand-title span { font-size: 17px; }
+  .app-side .topbar-right { display: grid; grid-template-columns: minmax(0, 1fr) 36px; gap: 8px; }
+  .app-side .biz-switcher { grid-column: 1 / -1; grid-row: 1; max-width: none; width: 100%; padding: 8px 10px; background: rgba(255,255,255,.12); color: #fff; box-shadow: inset 0 0 0 1px rgba(255,255,255,.18); }
+  .app-side .biz-switcher:hover { transform: none; background: rgba(255,255,255,.18); }
+  .app-side .theme-toggle:first-child { width: auto; display: flex; align-items: center; gap: 8px; padding: 0 10px; justify-content: flex-start; font-size: 13px; color: rgba(255,255,255,.85); }
+  .side-only { display: inline; }
+  .side-search-text { flex: 1; text-align: left; }
+  .app-side kbd { font: 600 10.5px/1 inherit; font-family: inherit; padding: 3px 5px; border-radius: 4px; background: rgba(255,255,255,.14); color: rgba(255,255,255,.8); }
+
+  .app-side .tabs {
+    position: static; flex-direction: column; justify-content: flex-start; background: transparent; border: 0;
+    overflow: visible; margin-top: 22px; gap: 2px;
+  }
+  .app-side .tab {
+    width: 100%; justify-content: flex-start; gap: 12px; padding: 9px 12px; border: 0; border-radius: 8px 0 0 8px;
+    font-size: 14px; color: rgba(255,255,255,.78); transform: none;
+  }
+  .app-side .tab:hover { color: #fff; background: rgba(255,255,255,.08); }
+  .app-side .tab.active { background: var(--bg); color: var(--primary); font-weight: 700; transform: none; }
+  .app-side .tab .tab-icon svg.ico3d { width: 24px; height: 24px; }
+  .app-side .tab.active .tab-icon svg.ico3d { transform: none; }
+  /* Settings sits at the foot of the cover, apart from the daily sections. */
+  .app-side .tabs .tab:last-child { margin-top: auto; }
+  .app-side .tabs { flex: 1; }
+
+  .content { max-width: 1320px; padding: 26px 40px 96px; margin: 0 auto; }
+  .page-head { margin-bottom: 18px; }
+
+  /* Lists read as one ledger: joined rows with ruled lines, not loose cards. */
+  .list-table { background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow-sm); overflow: hidden; margin-bottom: 14px; }
+  .list-table .list-head { padding: 10px 14px; margin: 0; background: var(--surface-2); border-bottom: 1px solid var(--divider); }
+  .list-table .list-item { margin: 0; border-radius: 0; box-shadow: none; padding: 8px 14px; border-bottom: 1px solid var(--divider); }
+  .list-table .list-item:last-child { border-bottom: 0; }
+  .list-table .list-item:hover { background: var(--primary-tint); transform: none; box-shadow: none; }
+  .card.list-table { padding: 16px 0 0; }
+  .card.list-table > .dash-section-head { padding: 0 16px; }
+
+}
+/* Phone and tablet keep one column, in the order: business, create, setup,
+   reminders, numbers, recent. */
+/* Dashboard: the day's work in the wide column, setup and reminders beside it. */
+@media (min-width: 1280px) {
+  .dash.has-side { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 340px); gap: 0 20px; align-items: start; }
+  .dash-side .dash-pair { display: block; }
+}
+@media (max-width: 1279px) {
+  .dash { display: flex; flex-direction: column; }
+  .dash-main, .dash-side { display: contents; }
+  .dash-aside { order: 1; }
+  .dash-main > :nth-child(n+3) { order: 2; }
+}
+@media (min-width: 1100px) {
+  /* Dark mode: a quieter cover, so the page stays the brightest thing. */
+  [data-theme="dark"] .app-side { --side-fill: color-mix(in srgb, var(--ink-fill) 38%, #10142e); background: var(--side-fill); }
+}
+
+/* ==================== DOCUMENT PREVIEW ==================== */
+/* Phone and tablet: the page, then the buttons, as before. */
+.pv-summary { display: none; }
+@media (min-width: 1100px) {
+  .modal.page-view.preview-page { --page-w: 1320px; }
+  /* The sheet on the desk, and beside it everything you do with it. */
+  .pv-layout { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 24px; align-items: start; }
+  .pv-main { min-width: 0; }
+  .pv-main .preview-wrap { border-radius: var(--radius); }
+  .pv-side { position: sticky; top: 12px; display: flex; flex-direction: column; gap: 12px; }
+  .pv-side > * { margin: 0 !important; max-width: none !important; }
+
+  .pv-summary { display: block; background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow-sm); padding: 16px 18px; }
+  .pv-sum-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .pv-sum-type { font-size: 12.5px; font-weight: 600; color: var(--muted); }
+  .pv-sum-no { font-family: var(--display); font-stretch: condensed; font-size: 24px; font-weight: 700; color: var(--primary); margin-top: 4px; overflow-wrap: anywhere; }
+  .pv-sum-cust { font-weight: 600; margin-top: 6px; }
+  .pv-sum-date { font-size: 12.5px; color: var(--muted); margin-top: 2px; }
+  /* The total, ruled off the way a bill closes: a line, then a double line. */
+  .pv-sum-total { font-family: var(--display); font-stretch: condensed; font-size: 26px; font-weight: 700; color: var(--text);
+    margin-top: 12px; padding: 8px 0 6px; border-top: 1px solid var(--rule-strong); border-bottom: 3px double var(--rule-strong); font-variant-numeric: tabular-nums; }
+
+  .pv-side .action-bar { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 0; }
+  .pv-side .action-bar button { min-width: 0; width: 100%; }
+  .pv-side .action-bar button.icon-only { padding: 9px 12px; }
+  .pv-side .action-bar .btn-label, .pv-side .action-bar .icon-only .btn-label { display: inline !important; }
+  .pv-side .action-bar .convert-btn { grid-column: 1 / -1; }
+  .pv-side .repeat-panel { justify-content: flex-start; background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow-sm); padding: 12px 14px; }
+  .pv-side .print-history { text-align: left; }
+  .pv-side .pay-panel { box-shadow: var(--shadow-sm); }
+}
 </style>
 </head>
 <body>
@@ -5753,8 +5867,12 @@ const renderApp = () => {
 
   const route = ROUTES[currentTab] || ROUTES.dashboard;
   const app = el("div", { class: "app" });
-  app.appendChild(renderTopbar());
-  app.appendChild(renderTabs());
+  // On a phone these are the top bar and the tab row; on a wide screen the
+  // same two become one sidebar down the left (styles.css, "Desktop shell").
+  const side = el("div", { class: "app-side" });
+  side.appendChild(renderTopbar());
+  side.appendChild(renderTabs());
+  app.appendChild(side);
   const content = el("main", { class: "content", id: "main" });
 
   // Exactly one <h1> per view, naming the section you are in. The topbar carries
@@ -6281,7 +6399,7 @@ const renderTopbar = () => {
   const right = el("div", { class: "topbar-right" });
   // One search for customers, products and documents (also Ctrl+K).
   right.appendChild(el("button", { class: "theme-toggle", type: "button", "aria-label": "Search everything", title: "Search (Ctrl+K)",
-    onclick: () => openGlobalSearch() }, ic("search")));
+    onclick: () => openGlobalSearch() }, [ic("search"), el("span", { class: "side-only side-search-text" }, "Search"), el("kbd", { class: "side-only" }, "Ctrl K")]));
   const dark = resolvedTheme() === "dark";
   right.appendChild(el("button", { class: "theme-toggle", type: "button",
     "aria-label": dark ? "Switch to light mode" : "Switch to dark mode", title: dark ? "Light mode" : "Dark mode",
@@ -6403,7 +6521,7 @@ const renderDashboard = () => {
   ];
   const doneCount = steps.filter(s => s.done).length;
   if (doneCount < steps.length) {
-    const setup = el("section", { class: "card dash-setup", "aria-labelledby": "dash-setup" });
+    const setup = el("section", { class: "card dash-setup dash-aside", "aria-labelledby": "dash-setup" });
     const head = el("div", { class: "dash-setup-head" });
     head.appendChild(el("h2", { class: "card-title", id: "dash-setup", style: { margin: 0 } }, "Get set up"));
     head.appendChild(el("span", { class: "dash-setup-count" }, `${doneCount} of ${steps.length} done`));
@@ -6428,7 +6546,7 @@ const renderDashboard = () => {
   }
 
   // ---- Attention + this month (side by side on wide screens) --------------
-  const pair = el("div", { class: "dash-pair" });
+  const pair = el("div", { class: "dash-pair dash-aside" });
 
   const attention = el("section", { class: "card", "aria-labelledby": "dash-attn" });
   attention.appendChild(el("h2", { class: "card-title", id: "dash-attn" }, "Needs attention"));
@@ -6540,6 +6658,12 @@ const renderDashboard = () => {
     recent.forEach(d => rc.appendChild(renderDocListItem(d)));
     wrap.appendChild(rc);
   }
+  // Wide screens: the day's work in the wide column, setup and reminders
+  // beside it. On a phone both columns melt back into one list (styles.css).
+  const main = el("div", { class: "dash-main" }), aside = el("div", { class: "dash-side" });
+  [...wrap.children].forEach(n => (n.classList.contains("dash-aside") ? aside : main).appendChild(n));
+  wrap.appendChild(main);
+  if (aside.children.length) { wrap.appendChild(aside); wrap.classList.add("has-side"); }
   return wrap;
 };
 
@@ -13446,6 +13570,25 @@ const printDoc = (pv) => {
   else w.addEventListener("load", () => setTimeout(doPrint, 200));
 };
 
+// The few facts you look for before sending: what, to whom, when, how much.
+const previewSummary = (d, cust) => {
+  const box = el("div", { class: "pv-summary" });
+  const top = el("div", { class: "pv-sum-top" });
+  top.appendChild(el("span", { class: "pv-sum-type" }, (DOC_TYPES[d.type] || {}).label || d.type));
+  const late = typeof invoiceOverdueDays === "function" ? invoiceOverdueDays(d) : 0;
+  const ps = typeof payState === "function" ? payState(d) : "";
+  const badge = late > 0 ? el("span", { class: "status-badge st-Overdue" }, "Overdue")
+    : ps === "part" && d.status !== "Draft" && d.status !== "Cancelled" ? el("span", { class: "status-badge st-Part" }, "Part paid")
+    : d.status ? el("span", { class: `status-badge st-${d.status}` }, d.status) : null;
+  if (badge) top.appendChild(badge);
+  box.appendChild(top);
+  box.appendChild(el("div", { class: "pv-sum-no" }, d.number || "Not numbered yet"));
+  if (cust) box.appendChild(el("div", { class: "pv-sum-cust" }, cust.companyName || cust.contactName || ""));
+  if (d.date) box.appendChild(el("div", { class: "pv-sum-date" }, d.dueDate && d.type === "INV" ? `${d.date} · due ${d.dueDate}` : d.date));
+  if (!(DOC_TYPES[d.type] || {}).hidePrices && d.totals) box.appendChild(el("div", { class: "pv-sum-total" }, `${d.currency || "NPR"} ${fmt(d.totals.total || 0)}`));
+  return box;
+};
+
 const openDocPreview = (d) => {
   const biz = activeBiz();
   const cust = db.customers.find(c => c.id === d.customerId);
@@ -13535,14 +13678,24 @@ const openDocPreview = (d) => {
         tt === "CN" ? "Make a credit note" : `Convert to ${DOC_TYPES[tt].shortLabel}`));
     });
   }
-  wrap.appendChild(actions);
+  // Everything you do with the document sits in one panel. On a wide screen
+  // it stands beside the page, so Print and PDF are in reach without
+  // scrolling past the whole sheet; on a phone it follows the page as before.
+  const side = el("aside", { class: "pv-side no-print", "aria-label": "Document actions" });
+  side.appendChild(previewSummary(d, cust));
+  side.appendChild(actions);
   const rp = renderRepeatPanel(d, () => { closeModal(); openDocPreview(d); });
-  if (rp) wrap.appendChild(rp);
+  if (rp) side.appendChild(rp);
   const ph = printHistoryNote(d);
-  if (ph) wrap.appendChild(ph);
-  if (d.id && d.type === "INV") wrap.appendChild(renderPaymentsPanel(d));
+  if (ph) side.appendChild(ph);
+  if (d.id && d.type === "INV") side.appendChild(renderPaymentsPanel(d));
+  const main = el("div", { class: "pv-main" });
+  [...wrap.childNodes].forEach(n => main.appendChild(n));
+  wrap.classList.add("pv-layout");
+  wrap.appendChild(main);
+  wrap.appendChild(side);
 
-  openModal(docLabel(d), wrap, { page: true, wide: true });
+  openModal(docLabel(d), wrap, { page: true, wide: true, cls: "preview-page" });
 };
 
 // ==================== PRINTING: COPIES, REPRINT MARKS, RECEIPT PRINTERS ====================
@@ -13800,16 +13953,32 @@ const renderPreview = (d, biz, cust) => {
     wrap.appendChild(meta);
     // 3-col boxes
     const shipping = d.shipping || {};
-    const hasShip = !isQuote || !!(shipping.deliveryLocation || shipping.shipDate || shipping.grossWeight || shipping.totalPackages || shipping.freightType);
-    const c3wrap = el("div");
-    const hdrRow = el("div", { style: { display: "grid", gridTemplateColumns: hasShip ? "1fr 1fr 1fr" : "1fr" } });
-    hdrRow.appendChild(el("div", { class: "pv-section-hdr" }, cfg.partyLabel.toUpperCase()));
-    if (hasShip) {
-      hdrRow.appendChild(el("div", { class: "pv-section-hdr" }, "SHIP TO"));
-      hdrRow.appendChild(el("div", { class: "pv-section-hdr" }, "SHIPPING DETAILS"));
+    // Ship-to and shipping details print only when there is something in
+    // them — a column of dashes is noise on paper. A delivery note keeps the
+    // shipping box, blank lines and all, for the driver to fill in by hand.
+    const shipFilled = !!(shipping.deliveryLocation || shipping.shipDate || shipping.grossWeight || shipping.cubicWeight || shipping.totalPackages);
+    const showDetails = d.type === "DN" || shipFilled;
+    const shipBox = el("div");
+    if (shipping.deliveryLocation) shipBox.appendChild(el("div", { style: { fontWeight: 600 } }, shipping.deliveryLocation));
+    if (cust) {
+      if (cust.regNo) shipBox.appendChild(el("div", {}, "REGISTRATION NO. " + cust.regNo));
+      const sa1 = cust.sameAsBill ? cust.addr1 : cust.shipAddr1;
+      const sa2 = cust.sameAsBill ? cust.addr2 : cust.shipAddr2;
+      if (sa1) shipBox.appendChild(el("div", {}, sa1));
+      if (cust.email) shipBox.appendChild(el("div", {}, cust.email));
+      if (sa2) shipBox.appendChild(el("div", {}, sa2));
+      if (cust.eximCode) shipBox.appendChild(el("div", {}, "EXIM CODE - " + cust.eximCode));
     }
+    const showShipTo = shipBox.children.length > 0;
+    const nCols = 1 + (showShipTo ? 1 : 0) + (showDetails ? 1 : 0);
+    const gridCols = nCols === 3 ? "1fr 1fr 1fr" : nCols === 2 ? "1fr 1fr" : "1fr";
+    const c3wrap = el("div");
+    const hdrRow = el("div", { style: { display: "grid", gridTemplateColumns: gridCols } });
+    hdrRow.appendChild(el("div", { class: "pv-section-hdr" }, cfg.partyLabel.toUpperCase()));
+    if (showShipTo) hdrRow.appendChild(el("div", { class: "pv-section-hdr" }, "SHIP TO"));
+    if (showDetails) hdrRow.appendChild(el("div", { class: "pv-section-hdr" }, "SHIPPING DETAILS"));
     c3wrap.appendChild(hdrRow);
-    const c3 = el("div", { class: "pv-3col", style: hasShip ? {} : { gridTemplateColumns: "1fr" } });
+    const c3 = el("div", { class: "pv-3col", style: { gridTemplateColumns: gridCols } });
     const custBox = el("div");
     if (cust) {
       custBox.appendChild(el("div", {}, cust.contactName));
@@ -13820,27 +13989,16 @@ const renderPreview = (d, biz, cust) => {
       if (cust.vatNo) custBox.appendChild(el("div", {}, "VAT/PAN: " + cust.vatNo));
     }
     c3.appendChild(custBox);
-    if (hasShip) {
-      const shipBox = el("div");
-      // Per-document delivery location takes priority in SHIP TO.
-      if (shipping.deliveryLocation) shipBox.appendChild(el("div", { style: { fontWeight: 600 } }, shipping.deliveryLocation));
-      if (cust) {
-        if (cust.regNo) shipBox.appendChild(el("div", {}, "REGISTRATION NO. " + cust.regNo));
-        const sa1 = cust.sameAsBill ? cust.addr1 : cust.shipAddr1;
-        const sa2 = cust.sameAsBill ? cust.addr2 : cust.shipAddr2;
-        if (sa1) shipBox.appendChild(el("div", {}, sa1));
-        if (cust.email) shipBox.appendChild(el("div", {}, cust.email));
-        if (sa2) shipBox.appendChild(el("div", {}, sa2));
-        if (cust.eximCode) shipBox.appendChild(el("div", {}, "EXIM CODE - " + cust.eximCode));
-      }
-      c3.appendChild(shipBox);
+    if (showShipTo) c3.appendChild(shipBox);
+    if (showDetails) {
       const detailBox = el("div");
       const dRow = (l, v) => { const r = el("div", { style: { display: "table", width: "100%" } }); r.appendChild(el("span", { style: { display: "table-cell", fontWeight: 600 } }, l)); r.appendChild(el("span", { style: { display: "table-cell", textAlign: "right" } }, v || "-")); return r; };
-      detailBox.appendChild(dRow("Freight Type", shipping.freightType));
-      detailBox.appendChild(dRow("Est Ship Date", shipping.shipDate));
-      detailBox.appendChild(dRow("Est Gross Weight", shipping.grossWeight));
-      detailBox.appendChild(dRow("Est Cubic Weight", shipping.cubicWeight));
-      detailBox.appendChild(dRow("Total Packages", shipping.totalPackages));
+      // A delivery note prints every line (blanks are filled in by hand);
+      // other documents print only the lines that have a value.
+      const all = d.type === "DN";
+      [["Freight Type", shipFilled || all ? shipping.freightType : ""], ["Est Ship Date", shipping.shipDate], ["Est Gross Weight", shipping.grossWeight],
+       ["Est Cubic Weight", shipping.cubicWeight], ["Total Packages", shipping.totalPackages]]
+        .forEach(([l, v]) => { if (v || all) detailBox.appendChild(dRow(l, v)); });
       c3.appendChild(detailBox);
     }
     c3wrap.appendChild(c3);
@@ -13884,7 +14042,10 @@ const renderPreview = (d, biz, cust) => {
   if (v2) computeDocTotals(d);
   // "Show discounted rate column" (Charges step). Off: one UNIT RATE column
   // holding the rate actually charged, so quantity × rate = amount on paper.
-  const showDisc = v2 && d.showDiscountedRate !== false;
+  // The column also drops out when no line has a discount: a second column
+  // repeating the unit rate only makes the reader compare two equal numbers.
+  const anyDiscount = (d.lineItems || []).some(li => Math.abs((Number(li.unitRate) || 0) - (Number(li.discountedRate) || 0)) > 0.005);
+  const showDisc = v2 && d.showDiscountedRate !== false && anyDiscount;
   // Prices printed including VAT ("Show VAT as a separate line" unticked).
   const inclVat = v2 && d.separateVat === false && !d.noVat;
   const buildItemsTable = () => {

@@ -1508,3 +1508,117 @@ label { margin-bottom: 2px; }
 .repeat-mark { color: var(--primary); font-weight: 700; margin-left: 4px; }
 .dash-links { display: inline-flex; gap: 14px; }
 .pay-list li .btn { flex: none; padding: 4px 12px; }
+
+/* ==================== DESKTOP SHELL ==================== */
+/* Phone and tablet: the sidebar wrapper is invisible — the top bar and the tab
+   row behave exactly as before. */
+.app-side { display: contents; }
+.side-only { display: none; }
+
+/* Wide screens: one ink-blue sidebar, like the cover of a bill book, with the
+   open section drawn as a paper index tab joined to the page beside it. */
+@media (min-width: 1100px) {
+  :root { --topbar-h: 0px; --side-w: 232px; }
+  .app { display: grid; grid-template-columns: var(--side-w) minmax(0, 1fr); min-height: 100vh; }
+  .app-side {
+    display: flex; flex-direction: column; position: sticky; top: 0; height: 100vh; z-index: 40;
+    background: var(--ink-fill, var(--primary)); color: #fff; padding: 18px 0 14px 14px; overflow-y: auto; overflow-x: hidden;
+  }
+  /* Holes punched down the cover's right edge (the top bar's, turned on its side). */
+  .app-side::after {
+    content: ""; position: absolute; top: 0; bottom: 0; right: 0; width: 6px; pointer-events: none;
+    background: radial-gradient(circle at 6px 5px, var(--bg) 2.3px, transparent 2.7px) 0 0 / 6px 12px repeat-y;
+  }
+  .app-side .topbar {
+    position: static; height: auto; padding: 0 14px 0 0; background: transparent; box-shadow: none;
+    flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 16px;
+  }
+  .app-side .topbar::after { display: none; }
+  .app-side .brand-title { padding: 0 4px; }
+  .app-side .brand-title span { font-size: 17px; }
+  .app-side .topbar-right { display: grid; grid-template-columns: minmax(0, 1fr) 36px; gap: 8px; }
+  .app-side .biz-switcher { grid-column: 1 / -1; grid-row: 1; max-width: none; width: 100%; padding: 8px 10px; background: rgba(255,255,255,.12); color: #fff; box-shadow: inset 0 0 0 1px rgba(255,255,255,.18); }
+  .app-side .biz-switcher:hover { transform: none; background: rgba(255,255,255,.18); }
+  .app-side .theme-toggle:first-child { width: auto; display: flex; align-items: center; gap: 8px; padding: 0 10px; justify-content: flex-start; font-size: 13px; color: rgba(255,255,255,.85); }
+  .side-only { display: inline; }
+  .side-search-text { flex: 1; text-align: left; }
+  .app-side kbd { font: 600 10.5px/1 inherit; font-family: inherit; padding: 3px 5px; border-radius: 4px; background: rgba(255,255,255,.14); color: rgba(255,255,255,.8); }
+
+  .app-side .tabs {
+    position: static; flex-direction: column; justify-content: flex-start; background: transparent; border: 0;
+    overflow: visible; margin-top: 22px; gap: 2px;
+  }
+  .app-side .tab {
+    width: 100%; justify-content: flex-start; gap: 12px; padding: 9px 12px; border: 0; border-radius: 8px 0 0 8px;
+    font-size: 14px; color: rgba(255,255,255,.78); transform: none;
+  }
+  .app-side .tab:hover { color: #fff; background: rgba(255,255,255,.08); }
+  .app-side .tab.active { background: var(--bg); color: var(--primary); font-weight: 700; transform: none; }
+  .app-side .tab .tab-icon svg.ico3d { width: 24px; height: 24px; }
+  .app-side .tab.active .tab-icon svg.ico3d { transform: none; }
+  /* Settings sits at the foot of the cover, apart from the daily sections. */
+  .app-side .tabs .tab:last-child { margin-top: auto; }
+  .app-side .tabs { flex: 1; }
+
+  .content { max-width: 1320px; padding: 26px 40px 96px; margin: 0 auto; }
+  .page-head { margin-bottom: 18px; }
+
+  /* Lists read as one ledger: joined rows with ruled lines, not loose cards. */
+  .list-table { background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow-sm); overflow: hidden; margin-bottom: 14px; }
+  .list-table .list-head { padding: 10px 14px; margin: 0; background: var(--surface-2); border-bottom: 1px solid var(--divider); }
+  .list-table .list-item { margin: 0; border-radius: 0; box-shadow: none; padding: 8px 14px; border-bottom: 1px solid var(--divider); }
+  .list-table .list-item:last-child { border-bottom: 0; }
+  .list-table .list-item:hover { background: var(--primary-tint); transform: none; box-shadow: none; }
+  .card.list-table { padding: 16px 0 0; }
+  .card.list-table > .dash-section-head { padding: 0 16px; }
+
+}
+/* Phone and tablet keep one column, in the order: business, create, setup,
+   reminders, numbers, recent. */
+/* Dashboard: the day's work in the wide column, setup and reminders beside it. */
+@media (min-width: 1280px) {
+  .dash.has-side { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 340px); gap: 0 20px; align-items: start; }
+  .dash-side .dash-pair { display: block; }
+}
+@media (max-width: 1279px) {
+  .dash { display: flex; flex-direction: column; }
+  .dash-main, .dash-side { display: contents; }
+  .dash-aside { order: 1; }
+  .dash-main > :nth-child(n+3) { order: 2; }
+}
+@media (min-width: 1100px) {
+  /* Dark mode: a quieter cover, so the page stays the brightest thing. */
+  [data-theme="dark"] .app-side { --side-fill: color-mix(in srgb, var(--ink-fill) 38%, #10142e); background: var(--side-fill); }
+}
+
+/* ==================== DOCUMENT PREVIEW ==================== */
+/* Phone and tablet: the page, then the buttons, as before. */
+.pv-summary { display: none; }
+@media (min-width: 1100px) {
+  .modal.page-view.preview-page { --page-w: 1320px; }
+  /* The sheet on the desk, and beside it everything you do with it. */
+  .pv-layout { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 24px; align-items: start; }
+  .pv-main { min-width: 0; }
+  .pv-main .preview-wrap { border-radius: var(--radius); }
+  .pv-side { position: sticky; top: 12px; display: flex; flex-direction: column; gap: 12px; }
+  .pv-side > * { margin: 0 !important; max-width: none !important; }
+
+  .pv-summary { display: block; background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow-sm); padding: 16px 18px; }
+  .pv-sum-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .pv-sum-type { font-size: 12.5px; font-weight: 600; color: var(--muted); }
+  .pv-sum-no { font-family: var(--display); font-stretch: condensed; font-size: 24px; font-weight: 700; color: var(--primary); margin-top: 4px; overflow-wrap: anywhere; }
+  .pv-sum-cust { font-weight: 600; margin-top: 6px; }
+  .pv-sum-date { font-size: 12.5px; color: var(--muted); margin-top: 2px; }
+  /* The total, ruled off the way a bill closes: a line, then a double line. */
+  .pv-sum-total { font-family: var(--display); font-stretch: condensed; font-size: 26px; font-weight: 700; color: var(--text);
+    margin-top: 12px; padding: 8px 0 6px; border-top: 1px solid var(--rule-strong); border-bottom: 3px double var(--rule-strong); font-variant-numeric: tabular-nums; }
+
+  .pv-side .action-bar { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 0; }
+  .pv-side .action-bar button { min-width: 0; width: 100%; }
+  .pv-side .action-bar button.icon-only { padding: 9px 12px; }
+  .pv-side .action-bar .btn-label, .pv-side .action-bar .icon-only .btn-label { display: inline !important; }
+  .pv-side .action-bar .convert-btn { grid-column: 1 / -1; }
+  .pv-side .repeat-panel { justify-content: flex-start; background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow-sm); padding: 12px 14px; }
+  .pv-side .print-history { text-align: left; }
+  .pv-side .pay-panel { box-shadow: var(--shadow-sm); }
+}

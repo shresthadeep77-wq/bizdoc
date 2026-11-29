@@ -74,7 +74,7 @@ const renderTopbar = () => {
   const right = el("div", { class: "topbar-right" });
   // One search for customers, products and documents (also Ctrl+K).
   right.appendChild(el("button", { class: "theme-toggle", type: "button", "aria-label": "Search everything", title: "Search (Ctrl+K)",
-    onclick: () => openGlobalSearch() }, ic("search")));
+    onclick: () => openGlobalSearch() }, [ic("search"), el("span", { class: "side-only side-search-text" }, "Search"), el("kbd", { class: "side-only" }, "Ctrl K")]));
   const dark = resolvedTheme() === "dark";
   right.appendChild(el("button", { class: "theme-toggle", type: "button",
     "aria-label": dark ? "Switch to light mode" : "Switch to dark mode", title: dark ? "Light mode" : "Dark mode",

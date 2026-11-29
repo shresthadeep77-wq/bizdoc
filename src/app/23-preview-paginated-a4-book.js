@@ -53,16 +53,32 @@ const renderPreview = (d, biz, cust) => {
     wrap.appendChild(meta);
     // 3-col boxes
     const shipping = d.shipping || {};
-    const hasShip = !isQuote || !!(shipping.deliveryLocation || shipping.shipDate || shipping.grossWeight || shipping.totalPackages || shipping.freightType);
-    const c3wrap = el("div");
-    const hdrRow = el("div", { style: { display: "grid", gridTemplateColumns: hasShip ? "1fr 1fr 1fr" : "1fr" } });
-    hdrRow.appendChild(el("div", { class: "pv-section-hdr" }, cfg.partyLabel.toUpperCase()));
-    if (hasShip) {
-      hdrRow.appendChild(el("div", { class: "pv-section-hdr" }, "SHIP TO"));
-      hdrRow.appendChild(el("div", { class: "pv-section-hdr" }, "SHIPPING DETAILS"));
+    // Ship-to and shipping details print only when there is something in
+    // them — a column of dashes is noise on paper. A delivery note keeps the
+    // shipping box, blank lines and all, for the driver to fill in by hand.
+    const shipFilled = !!(shipping.deliveryLocation || shipping.shipDate || shipping.grossWeight || shipping.cubicWeight || shipping.totalPackages);
+    const showDetails = d.type === "DN" || shipFilled;
+    const shipBox = el("div");
+    if (shipping.deliveryLocation) shipBox.appendChild(el("div", { style: { fontWeight: 600 } }, shipping.deliveryLocation));
+    if (cust) {
+      if (cust.regNo) shipBox.appendChild(el("div", {}, "REGISTRATION NO. " + cust.regNo));
+      const sa1 = cust.sameAsBill ? cust.addr1 : cust.shipAddr1;
+      const sa2 = cust.sameAsBill ? cust.addr2 : cust.shipAddr2;
+      if (sa1) shipBox.appendChild(el("div", {}, sa1));
+      if (cust.email) shipBox.appendChild(el("div", {}, cust.email));
+      if (sa2) shipBox.appendChild(el("div", {}, sa2));
+      if (cust.eximCode) shipBox.appendChild(el("div", {}, "EXIM CODE - " + cust.eximCode));
     }
+    const showShipTo = shipBox.children.length > 0;
+    const nCols = 1 + (showShipTo ? 1 : 0) + (showDetails ? 1 : 0);
+    const gridCols = nCols === 3 ? "1fr 1fr 1fr" : nCols === 2 ? "1fr 1fr" : "1fr";
+    const c3wrap = el("div");
+    const hdrRow = el("div", { style: { display: "grid", gridTemplateColumns: gridCols } });
+    hdrRow.appendChild(el("div", { class: "pv-section-hdr" }, cfg.partyLabel.toUpperCase()));
+    if (showShipTo) hdrRow.appendChild(el("div", { class: "pv-section-hdr" }, "SHIP TO"));
+    if (showDetails) hdrRow.appendChild(el("div", { class: "pv-section-hdr" }, "SHIPPING DETAILS"));
     c3wrap.appendChild(hdrRow);
-    const c3 = el("div", { class: "pv-3col", style: hasShip ? {} : { gridTemplateColumns: "1fr" } });
+    const c3 = el("div", { class: "pv-3col", style: { gridTemplateColumns: gridCols } });
     const custBox = el("div");
     if (cust) {
       custBox.appendChild(el("div", {}, cust.contactName));
@@ -73,27 +89,16 @@ const renderPreview = (d, biz, cust) => {
       if (cust.vatNo) custBox.appendChild(el("div", {}, "VAT/PAN: " + cust.vatNo));
     }
     c3.appendChild(custBox);
-    if (hasShip) {
-      const shipBox = el("div");
-      // Per-document delivery location takes priority in SHIP TO.
-      if (shipping.deliveryLocation) shipBox.appendChild(el("div", { style: { fontWeight: 600 } }, shipping.deliveryLocation));
-      if (cust) {
-        if (cust.regNo) shipBox.appendChild(el("div", {}, "REGISTRATION NO. " + cust.regNo));
-        const sa1 = cust.sameAsBill ? cust.addr1 : cust.shipAddr1;
-        const sa2 = cust.sameAsBill ? cust.addr2 : cust.shipAddr2;
-        if (sa1) shipBox.appendChild(el("div", {}, sa1));
-        if (cust.email) shipBox.appendChild(el("div", {}, cust.email));
-        if (sa2) shipBox.appendChild(el("div", {}, sa2));
-        if (cust.eximCode) shipBox.appendChild(el("div", {}, "EXIM CODE - " + cust.eximCode));
-      }
-      c3.appendChild(shipBox);
+    if (showShipTo) c3.appendChild(shipBox);
+    if (showDetails) {
       const detailBox = el("div");
       const dRow = (l, v) => { const r = el("div", { style: { display: "table", width: "100%" } }); r.appendChild(el("span", { style: { display: "table-cell", fontWeight: 600 } }, l)); r.appendChild(el("span", { style: { display: "table-cell", textAlign: "right" } }, v || "-")); return r; };
-      detailBox.appendChild(dRow("Freight Type", shipping.freightType));
-      detailBox.appendChild(dRow("Est Ship Date", shipping.shipDate));
-      detailBox.appendChild(dRow("Est Gross Weight", shipping.grossWeight));
-      detailBox.appendChild(dRow("Est Cubic Weight", shipping.cubicWeight));
-      detailBox.appendChild(dRow("Total Packages", shipping.totalPackages));
+      // A delivery note prints every line (blanks are filled in by hand);
+      // other documents print only the lines that have a value.
+      const all = d.type === "DN";
+      [["Freight Type", shipFilled || all ? shipping.freightType : ""], ["Est Ship Date", shipping.shipDate], ["Est Gross Weight", shipping.grossWeight],
+       ["Est Cubic Weight", shipping.cubicWeight], ["Total Packages", shipping.totalPackages]]
+        .forEach(([l, v]) => { if (v || all) detailBox.appendChild(dRow(l, v)); });
       c3.appendChild(detailBox);
     }
     c3wrap.appendChild(c3);
@@ -137,7 +142,10 @@ const renderPreview = (d, biz, cust) => {
   if (v2) computeDocTotals(d);
   // "Show discounted rate column" (Charges step). Off: one UNIT RATE column
   // holding the rate actually charged, so quantity × rate = amount on paper.
-  const showDisc = v2 && d.showDiscountedRate !== false;
+  // The column also drops out when no line has a discount: a second column
+  // repeating the unit rate only makes the reader compare two equal numbers.
+  const anyDiscount = (d.lineItems || []).some(li => Math.abs((Number(li.unitRate) || 0) - (Number(li.discountedRate) || 0)) > 0.005);
+  const showDisc = v2 && d.showDiscountedRate !== false && anyDiscount;
   // Prices printed including VAT ("Show VAT as a separate line" unticked).
   const inclVat = v2 && d.separateVat === false && !d.noVat;
   const buildItemsTable = () => {

@@ -29,6 +29,25 @@ const printDoc = (pv) => {
   else w.addEventListener("load", () => setTimeout(doPrint, 200));
 };
 
+// The few facts you look for before sending: what, to whom, when, how much.
+const previewSummary = (d, cust) => {
+  const box = el("div", { class: "pv-summary" });
+  const top = el("div", { class: "pv-sum-top" });
+  top.appendChild(el("span", { class: "pv-sum-type" }, (DOC_TYPES[d.type] || {}).label || d.type));
+  const late = typeof invoiceOverdueDays === "function" ? invoiceOverdueDays(d) : 0;
+  const ps = typeof payState === "function" ? payState(d) : "";
+  const badge = late > 0 ? el("span", { class: "status-badge st-Overdue" }, "Overdue")
+    : ps === "part" && d.status !== "Draft" && d.status !== "Cancelled" ? el("span", { class: "status-badge st-Part" }, "Part paid")
+    : d.status ? el("span", { class: `status-badge st-${d.status}` }, d.status) : null;
+  if (badge) top.appendChild(badge);
+  box.appendChild(top);
+  box.appendChild(el("div", { class: "pv-sum-no" }, d.number || "Not numbered yet"));
+  if (cust) box.appendChild(el("div", { class: "pv-sum-cust" }, cust.companyName || cust.contactName || ""));
+  if (d.date) box.appendChild(el("div", { class: "pv-sum-date" }, d.dueDate && d.type === "INV" ? `${d.date} · due ${d.dueDate}` : d.date));
+  if (!(DOC_TYPES[d.type] || {}).hidePrices && d.totals) box.appendChild(el("div", { class: "pv-sum-total" }, `${d.currency || "NPR"} ${fmt(d.totals.total || 0)}`));
+  return box;
+};
+
 const openDocPreview = (d) => {
   const biz = activeBiz();
   const cust = db.customers.find(c => c.id === d.customerId);
@@ -118,12 +137,22 @@ const openDocPreview = (d) => {
         tt === "CN" ? "Make a credit note" : `Convert to ${DOC_TYPES[tt].shortLabel}`));
     });
   }
-  wrap.appendChild(actions);
+  // Everything you do with the document sits in one panel. On a wide screen
+  // it stands beside the page, so Print and PDF are in reach without
+  // scrolling past the whole sheet; on a phone it follows the page as before.
+  const side = el("aside", { class: "pv-side no-print", "aria-label": "Document actions" });
+  side.appendChild(previewSummary(d, cust));
+  side.appendChild(actions);
   const rp = renderRepeatPanel(d, () => { closeModal(); openDocPreview(d); });
-  if (rp) wrap.appendChild(rp);
+  if (rp) side.appendChild(rp);
   const ph = printHistoryNote(d);
-  if (ph) wrap.appendChild(ph);
-  if (d.id && d.type === "INV") wrap.appendChild(renderPaymentsPanel(d));
+  if (ph) side.appendChild(ph);
+  if (d.id && d.type === "INV") side.appendChild(renderPaymentsPanel(d));
+  const main = el("div", { class: "pv-main" });
+  [...wrap.childNodes].forEach(n => main.appendChild(n));
+  wrap.classList.add("pv-layout");
+  wrap.appendChild(main);
+  wrap.appendChild(side);
 
-  openModal(docLabel(d), wrap, { page: true, wide: true });
+  openModal(docLabel(d), wrap, { page: true, wide: true, cls: "preview-page" });
 };
