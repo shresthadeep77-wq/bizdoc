@@ -155,7 +155,10 @@ const attachPreviewScaler = (wrapEl, scalerEl, pageEl) => {
   wrapEl.parentNode.insertBefore(bar, wrapEl);
 
   // Re-fit on viewport changes.
-  ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(apply) : null;
+  // Re-fit on the next frame, not inside the resize notification itself:
+  // changing the size there makes the browser report a "ResizeObserver loop".
+  let fitFrame = 0;
+  ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(() => { cancelAnimationFrame(fitFrame); fitFrame = requestAnimationFrame(apply); }) : null;
   if (ro) ro.observe(wrapEl);
   window.addEventListener("resize", apply);
   setTimeout(apply, 0);

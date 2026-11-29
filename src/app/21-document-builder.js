@@ -248,6 +248,11 @@ const recomputeTotals = () => {
 };
 
 const openDocBuilder = () => {
+  // Older or imported documents can lack a block the builder fills in.
+  if (!docBuilder.shipping || typeof docBuilder.shipping !== "object") docBuilder.shipping = { deliveryLocation: "", freightType: "land", shipDate: "", grossWeight: "", cubicWeight: "", totalPackages: "" };
+  if (!docBuilder.additional || typeof docBuilder.additional !== "object") docBuilder.additional = { origin: "NEPAL", embarkation: "", discharge: "", reason: "" };
+  if (!docBuilder.totals || typeof docBuilder.totals !== "object") docBuilder.totals = {};
+  if (!Array.isArray(docBuilder.lineItems)) docBuilder.lineItems = [];
   recomputeTotals();
 
   // ---- Stepped layout ----
@@ -1304,6 +1309,18 @@ const openDocBuilder = () => {
         recordSeqFY(biz, docBuilder.type);
       }
     }
+    // Keep every rupee received accounted for (18b-payments.js).
+    const cur = saved.currency || "NPR";
+    if (saved.type === "INV" && saved.status === "Cancelled") {
+      const cns = liveCreditNotesFor(saved);
+      cns.forEach(x => { x.status = "Cancelled"; });
+      if (cns.length) setTimeout(() => toast(`Credit note${cns.length === 1 ? "" : "s"} ${cns.map(docLabel).join(", ")} cancelled with the invoice`, "ok", 5000), 300);
+      const rel = releaseInvoicePayments(saved, "from cancelled " + docLabel(saved));
+      if (rel) setTimeout(() => toast(`${cur} ${fmt(rel.moved)} received on ${docLabel(saved)} is now ${rel.c.companyName}'s advance`, "ok", 6000), 400);
+    }
+    const settleTarget = saved.type === "INV" ? saved : saved.type === "CN" && saved.fromDoc ? db.documents.find(x => x.id === saved.fromDoc.id) : null;
+    const extra = settleInvoiceExcess(settleTarget);
+    if (extra > 0) setTimeout(() => toast(`${docLabel(settleTarget)} was paid ${cur} ${fmt(extra)} more than it now comes to — kept as the customer's advance`, "ok", 6000), 400);
     saveDB();
     track(docBuilder._editing ? "document.edited" : "document.created",
       { type: saved.type, lines: (saved.lineItems || []).length });

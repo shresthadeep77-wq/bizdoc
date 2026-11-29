@@ -281,7 +281,9 @@ const renderDashReports = () => {
   const card = el("section", { class: "card dash-reports", "aria-labelledby": "dash-reports" });
   const head = el("div", { class: "dash-section-head" });
   head.appendChild(el("h2", { class: "card-title", id: "dash-reports", style: { margin: 0 } }, "Sales this month"));
-  head.appendChild(el("button", { class: "dash-link", type: "button", onclick: () => navigateTo("reports") }, "All reports →"));
+  head.appendChild(el("span", { class: "dash-links" }, [
+    el("button", { class: "dash-link", type: "button", onclick: () => openDaybook() }, "Today's daybook"),
+    el("button", { class: "dash-link", type: "button", onclick: () => navigateTo("reports") }, "All reports →")]));
   card.appendChild(head);
   card.appendChild(renderKpis(rep, cur));
   card.appendChild(el("h3", { class: "rep-h" }, "Sales by month"));
@@ -306,6 +308,8 @@ const renderReportsPage = () => {
 
   // Period and headline figures.
   const top = el("section", { class: "card rep-top" });
+  top.appendChild(el("div", { class: "list-tools", style: { justifyContent: "flex-end", marginBottom: "6px" } },
+    el("button", { class: "btn btn-secondary", type: "button", onclick: () => openDaybook() }, ic("file", "Daybook — today's money in and out"))));
   top.appendChild(periodPicker());
   top.appendChild(el("p", { class: "rep-span" }, reportPeriod === "all" ? "Every document so far" : `${periodName}: ${rep.r.from} to ${rep.r.to}`));
   top.appendChild(renderKpis(rep, cur));
@@ -384,6 +388,7 @@ const renderReportsPage = () => {
   }
   wrap.appendChild(ds);
   wrap.appendChild(renderReceivablesSection(cur));
+  wrap.appendChild(renderPayablesSection(cur));
   wrap.appendChild(renderRegistersSection(cur));
   return wrap;
 };

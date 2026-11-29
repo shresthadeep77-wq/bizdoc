@@ -233,7 +233,7 @@ const DOC_TYPES = {
 };
 // Payment receipts are numbered like documents, but are not a document type.
 const RECEIPT_CFG = { label: "Payment receipt", shortLabel: "RCPT", seqKey: "nextRcpt", fmtKey: "rcptFormat", defaultFmt: "RCPT-{YYYY}-{####}" };
-const numberingCfg = (type) => DOC_TYPES[type] || (type === "RCPT" ? RECEIPT_CFG : null);
+const numberingCfg = (type) => DOC_TYPES[type] || (type === "RCPT" ? RECEIPT_CFG : null) || (type === "RFND" && typeof REFUND_CFG !== "undefined" ? REFUND_CFG : null);
 // How a document is named in lists and messages: "INV-2026-0001". The type is
 // added only when the number does not already start with it ("PI 20260001").
 const docLabel = (d) => {

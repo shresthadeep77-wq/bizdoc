@@ -18,6 +18,13 @@ const FIELD_SIZE = {
   email: "m", website: "m", contactName: "m", signatory: "m", country: "m", driverName: "m", vehicleNo: "m",
   accountNumber: "m", accountName: "m", branch: "m", transportCompany: "m", embarkation: "m", discharge: "m",
   piFormat: "m", poFormat: "m", qtFormat: "m", defaultShipNote: "m", swift: "s", bankName: "m",
+  // Added with payments, receipts, purchases, wallets and branch addresses.
+  nextCn: "xs", nextRcpt: "xs", invDueDays: "xs", invFormat: "m", dnFormat: "m", cnFormat: "m", rcptFormat: "m",
+  billNo: "s", supplierPan: "s", supplier: "m", note: "m", method: "s", grossWeight: "s",
+  no: "s", bank: "m", provider: "s", label: "m", saveFolder: "m",
+  category: "m", subCategory1: "m", subCategory2: "m", subCategory3: "m",
+  companyName: "l", addr1: "l", addr2: "l", shipAddr1: "l", shipAddr2: "l", address1: "l", address2: "l",
+  deliveryLocation: "l", description: "l",
 };
 const fieldSize = (key, opts = {}) => opts.size || FIELD_SIZE[key] ||
   (opts.type === "number" ? "xs" : opts.type === "date" ? "s" : undefined);
@@ -308,7 +315,7 @@ const renderBusinessForm = (existing, onSave) => {
   wrap.appendChild(tokenHelp);
   wrap.appendChild(el("div", { class: "hint", style: { margin: "-6px 0 12px" } },
     "A pattern with {FY} (Nepali fiscal year, from 1 Shrawan) starts again at 1 each new fiscal year — e.g. INV-{FY}-{####} gives INV-83/84-0001."));
-  const NUMBERED = [["PI", "Proforma invoice"], ["QT", "Quotation"], ["INV", "Tax invoice"], ["CN", "Credit note"], ["PO", "Purchase order"], ["DN", "Delivery note"], ["RCPT", "Payment receipt"]];
+  const NUMBERED = [["PI", "Proforma invoice"], ["QT", "Quotation"], ["INV", "Tax invoice"], ["CN", "Credit note"], ["PO", "Purchase order"], ["DN", "Delivery note"], ["RCPT", "Payment receipt"], ["RFND", "Refund voucher"]];
   NUMBERED.forEach(([type, label]) => {
     const cfg = numberingCfg(type);
     if (!data[cfg.fmtKey]) data[cfg.fmtKey] = cfg.defaultFmt;
@@ -344,7 +351,7 @@ const renderBusinessForm = (existing, onSave) => {
   const termsTa = el("textarea", { rows: 5, value: data.terms || "", oninput: (e) => data.terms = e.target.value });
 
   const insertRow = el("div", { style: { display: "flex", gap: "6px", marginBottom: "8px" } });
-  const presetSel = el("select", { style: { flex: "1" } });
+  const presetSel = el("select", { "aria-label": "Insert a common line", style: { flex: "0 1 auto", width: "auto", maxWidth: "100%", minWidth: "0" } });
   presetSel.appendChild(el("option", { value: "" }, "+ Insert a common line..."));
   TERM_PRESETS.forEach((p, i) => presetSel.appendChild(el("option", { value: String(i) }, p)));
   insertRow.appendChild(presetSel);
@@ -1137,6 +1144,7 @@ const renderSettingsData = (biz) => {
         db.customers = db.customers.filter(c => c.businessId !== biz.id);
         db.products = db.products.filter(p => p.businessId !== biz.id);
         db.documents = db.documents.filter(d => d.businessId !== biz.id);
+        db.purchases = (db.purchases || []).filter(p => p.businessId !== biz.id);
         db.businesses = db.businesses.filter(b => b.id !== biz.id);
         db.activeBusinessId = db.businesses[0]?.id || null;
         saveDB(); closeModal(); render();

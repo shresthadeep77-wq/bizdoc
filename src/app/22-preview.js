@@ -119,6 +119,8 @@ const openDocPreview = (d) => {
     });
   }
   wrap.appendChild(actions);
+  const rp = renderRepeatPanel(d, () => { closeModal(); openDocPreview(d); });
+  if (rp) wrap.appendChild(rp);
   const ph = printHistoryNote(d);
   if (ph) wrap.appendChild(ph);
   if (d.id && d.type === "INV") wrap.appendChild(renderPaymentsPanel(d));
