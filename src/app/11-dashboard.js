@@ -80,7 +80,7 @@ const renderDashboard = () => {
   ];
   const doneCount = steps.filter(s => s.done).length;
   if (doneCount < steps.length) {
-    const setup = el("section", { class: "card dash-setup", "aria-labelledby": "dash-setup" });
+    const setup = el("section", { class: "card dash-setup dash-aside", "aria-labelledby": "dash-setup" });
     const head = el("div", { class: "dash-setup-head" });
     head.appendChild(el("h2", { class: "card-title", id: "dash-setup", style: { margin: 0 } }, "Get set up"));
     head.appendChild(el("span", { class: "dash-setup-count" }, `${doneCount} of ${steps.length} done`));
@@ -105,7 +105,7 @@ const renderDashboard = () => {
   }
 
   // ---- Attention + this month (side by side on wide screens) --------------
-  const pair = el("div", { class: "dash-pair" });
+  const pair = el("div", { class: "dash-pair dash-aside" });
 
   const attention = el("section", { class: "card", "aria-labelledby": "dash-attn" });
   attention.appendChild(el("h2", { class: "card-title", id: "dash-attn" }, "Needs attention"));
@@ -217,6 +217,12 @@ const renderDashboard = () => {
     recent.forEach(d => rc.appendChild(renderDocListItem(d)));
     wrap.appendChild(rc);
   }
+  // Wide screens: the day's work in the wide column, setup and reminders
+  // beside it. On a phone both columns melt back into one list (styles.css).
+  const main = el("div", { class: "dash-main" }), aside = el("div", { class: "dash-side" });
+  [...wrap.children].forEach(n => (n.classList.contains("dash-aside") ? aside : main).appendChild(n));
+  wrap.appendChild(main);
+  if (aside.children.length) { wrap.appendChild(aside); wrap.classList.add("has-side"); }
   return wrap;
 };
 

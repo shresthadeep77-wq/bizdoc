@@ -28,8 +28,12 @@ const renderApp = () => {
 
   const route = ROUTES[currentTab] || ROUTES.dashboard;
   const app = el("div", { class: "app" });
-  app.appendChild(renderTopbar());
-  app.appendChild(renderTabs());
+  // On a phone these are the top bar and the tab row; on a wide screen the
+  // same two become one sidebar down the left (styles.css, "Desktop shell").
+  const side = el("div", { class: "app-side" });
+  side.appendChild(renderTopbar());
+  side.appendChild(renderTabs());
+  app.appendChild(side);
   const content = el("main", { class: "content", id: "main" });
 
   // Exactly one <h1> per view, naming the section you are in. The topbar carries
