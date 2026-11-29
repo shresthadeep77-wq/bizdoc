@@ -61,12 +61,18 @@ const renderDocuments = () => {
         .map(i => i.dataset.id).filter(Boolean),
       (ids) => {
         const snapshot = db.documents.filter(x => ids.includes(String(x.id)) || ids.includes(x.id));
+        const picked = new Set(snapshot.map(x => x.id));
+        const blocked = snapshot.filter(x => x.type === "INV" && liveCreditNotesFor(x).some(cn => !picked.has(cn.id)));
+        if (blocked.length) { toast(`${blocked.map(docLabel).join(", ")} still ${blocked.length === 1 ? "has a credit note" : "have credit notes"}: select ${blocked.length === 1 ? "it" : "them"} too, or cancel the invoice instead`, "err", 6000); return; }
+        let rels = [];
         deleteWithUndo(`${ids.length} document${ids.length === 1 ? "" : "s"}`,
           () => {
+            // Payments on deleted invoices become advances (undone in reverse).
+            rels = snapshot.filter(x => x.type === "INV").map(x => [x, releaseInvoicePayments(x, "from deleted " + docLabel(x))]).filter(([, r]) => r);
             db.documents = db.documents.filter(x => !(ids.includes(String(x.id)) || ids.includes(x.id)));
             bulkSel.ids.clear();
           },
-          () => { db.documents.push(...snapshot); });
+          () => { rels.slice().reverse().forEach(([x, r]) => undoRelease(x, r)); db.documents.push(...snapshot); });
       }));
   }
 
@@ -97,6 +103,7 @@ const renderDocListItem = (d) => {
   const info = el("div", { class: "info", onclick: () => openDocPreview(d), style: { cursor: "pointer" } });
   const name = el("div", { class: "name" });
   name.appendChild(document.createTextNode(`${docLabel(d)}`));
+  if (d.repeat && d.repeat.on) name.appendChild(el("span", { class: "repeat-mark", title: `Repeats ${REPEAT_EVERY[d.repeat.every][0].toLowerCase()}; next ${d.repeat.next}` }, "↻"));
   const late = invoiceOverdueDays(d);
   const ps = payState(d);
   const badge = late > 0 ? el("span", { class: "status-badge st-Overdue" }, "Overdue")
@@ -115,10 +122,20 @@ const renderDocListItem = (d) => {
     [
       { label: "Preview", icon: "eye", onclick: () => openDocPreview(d) },
       { label: "Delete", icon: "trash", danger: true, onclick: () => {
-        confirmModal(`Delete ${label}? You will have a few seconds to undo.`,
+        const cns = d.type === "INV" ? liveCreditNotesFor(d) : [];
+        if (cns.length) {
+          confirmModal(`${label} has credit note ${cns.map(docLabel).join(", ")}. Delete or cancel the credit note first — or cancel the invoice instead (Edit → Status: Cancelled), which cancels both and keeps any payment as the customer's advance.`, () => {}, { title: "Can't delete yet", confirmLabel: "OK" });
+          return;
+        }
+        const paid = d.type === "INV" ? paidOn(d) : 0;
+        const cust = db.customers.find(c => c.id === d.customerId);
+        let rel = null;
+        confirmModal(paid > 0
+          ? `Delete ${label}? ${d.currency || "NPR"} ${fmt(paid)} was received on it — that money is kept as ${cust ? cust.companyName : "the customer"}'s advance, and its receipts stay. You will have a few seconds to undo.`
+          : `Delete ${label}? You will have a few seconds to undo.`,
           () => deleteWithUndo(label,
-            () => { track("document.deleted", { type: d.type }); db.documents = db.documents.filter(x => x.id !== d.id); },
-            () => { track("document.delete_undone", { type: d.type }); db.documents.push(d); }),
+            () => { track("document.deleted", { type: d.type }); rel = d.type === "INV" ? releaseInvoicePayments(d, "from deleted " + label) : null; db.documents = db.documents.filter(x => x.id !== d.id); },
+            () => { track("document.delete_undone", { type: d.type }); undoRelease(d, rel); db.documents.push(d); }),
           { title: `Delete ${DOC_TYPES[d.type].label}?`, confirmLabel: "Delete" });
       } },
     ]));

@@ -1476,3 +1476,35 @@ details.vat-edit:not([open]) { padding-bottom: 4px; }
 .pv-credit { color: #8a94a3; font-size: 8.5px; }
 .rc-credit { position: absolute; left: 0; right: 0; bottom: 6px; text-align: center; font-size: 8.5px; color: #8a94a3; }
 .rpt-credit { margin-top: 18px; padding-top: 6px; border-top: 1px solid #e5e7eb; text-align: center; font-size: 10px; color: #8a94a3; }
+
+/* ==================== COMPACT FORMS ==================== */
+/* Each box as wide as what goes in it, and less air between them. */
+.field[data-size="l"] { --fw: 24rem; }
+/* A text box with no set size: room for about 45 characters, not the whole
+   page. Notes and terms boxes: about 75. */
+.field:not([data-size]) > input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="color"]) { max-width: 24rem; }
+.field:not([data-size]) > textarea { max-width: 40rem; }
+/* Dropdowns are as wide as their longest choice. */
+.field:not([data-size]) > select { width: auto; min-width: 8rem; max-width: 100%; }
+/* The customer picker and its list. */
+.party-picker { max-width: 26rem; }
+/* Spacing: tighter between fields, sections, ticks and hints. */
+label { margin-bottom: 2px; }
+.field { margin-bottom: 8px; }
+.toggle-row { padding: 4px 0; }
+.form-section { margin-top: 14px; padding-top: 10px; }
+.form-section-title { margin-bottom: 6px; }
+.hint { margin-top: 2px; line-height: 1.4; }
+@media (min-width: 768px) {
+  input, select, textarea { padding: 6px 9px; }
+}
+@media (max-width: 767px) {
+  .row > .field[data-size="l"] { flex-basis: 100%; }
+}
+#default-bank { width: auto; max-width: 100%; min-width: 12rem; }
+
+/* Recurring documents */
+.repeat-panel { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 8px; margin: 10px auto 0; max-width: 794px; font-size: 13.5px; color: var(--text); }
+.repeat-mark { color: var(--primary); font-weight: 700; margin-left: 4px; }
+.dash-links { display: inline-flex; gap: 14px; }
+.pay-list li .btn { flex: none; padding: 4px 12px; }

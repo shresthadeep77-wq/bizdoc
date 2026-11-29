@@ -211,12 +211,13 @@ const openCustomerModal = (existing, onCreated, onSaved) => {
   // Money this customer already owed before their invoices were in the app.
   data.opening = data.opening ? { ...data.opening, payments: (data.opening.payments || []).slice() } : { amount: 0, date: today(), payments: [] };
   const opPaid = round2((data.opening.payments || []).reduce((s, p) => s + (Number(p.amount) || 0), 0));
-  wrap.appendChild(el("h3", { class: "form-section-title", style: { marginTop: "14px" } }, "Opening balance"));
-  wrap.appendChild(el("div", { class: "row pair" }, [
+  const openingBox = el("section", { class: "form-section" });
+  openingBox.appendChild(el("h3", { class: "form-section-title" }, "Opening balance"));
+  openingBox.appendChild(el("div", { class: "row pair" }, [
     inputField(`Owed before using this app (${activeBiz().currency || "NPR"})`, "amount", data.opening, { type: "number" }),
     inputField("As of", "date", data.opening, { type: "date" }),
   ]));
-  wrap.appendChild(el("div", { class: "hint", style: { margin: "-4px 0 10px" } }, opPaid > 0
+  openingBox.appendChild(el("div", { class: "hint", style: { margin: "-4px 0 4px" } }, opPaid > 0
     ? `${fmt(opPaid)} of it has been paid since. It starts their statement and is paid off first when you receive a payment.`
     : "Leave 0 if they owed nothing. It starts their statement and is paid off first when you receive a payment."));
   wrap.appendChild(el("div", { class: "row" }, [
@@ -246,6 +247,7 @@ const openCustomerModal = (existing, onCreated, onSaved) => {
   wrap.appendChild(shipWrap);
 
   // ---- Discount rate card ----
+  wrap.appendChild(openingBox);
   const discBox = el("div", { class: "card", style: { marginTop: "12px" } });
   discBox.appendChild(el("div", { class: "card-title" }, "Discount rate card"));
   discBox.appendChild(el("div", { style: { fontSize: "11px", color: "var(--muted)", marginBottom: "8px" } },
@@ -502,7 +504,8 @@ const openProductModal = (existing) => {
   // line says what that is as the category fields change.
   if (data.priceIncludesVat === undefined) data.priceIncludesVat = false;
   const inclRow = checkboxField("This price includes VAT", "priceIncludesVat", data, () => drawVatLine());
-  if (activeBiz().vatRegistered !== false) pricingBox.appendChild(inclRow);
+  // Right under the price it describes, before the pricing-basis tick.
+  if (activeBiz().vatRegistered !== false) pricingBox.insertBefore(inclRow, rememberRow);
   const vatLine = el("div", { class: "vat-here", style: { marginTop: "10px" } });
   const drawVatLine = () => {
     const biz = activeBiz();

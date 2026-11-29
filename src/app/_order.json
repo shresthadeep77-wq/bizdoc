@@ -26,6 +26,7 @@
   "18-documents.js",
   "18b-payments.js",
   "18c-receipts.js",
+  "18d-extras.js",
   "19-forms.js",
   "20-modals.js",
   "21-document-builder.js",

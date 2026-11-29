@@ -5,7 +5,7 @@
 //
 // Strategy: network-first for pages, so a new deploy is picked up on the next
 // online visit; cache-first for everything else.
-const CACHE = "pipo-v19"; // v16: print copies, reprint marks, roll printers; v15: payment receipts, cheques; v14: customer accounts; v13: VAT model, payments, statements, credit notes, registers, designs, search, email — bump whenever a cached asset changes
+const CACHE = "pipo-v23"; // v16: print copies, reprint marks, roll printers; v15: payment receipts, cheques; v14: customer accounts; v13: VAT model, payments, statements, credit notes, registers, designs, search, email — bump whenever a cached asset changes
 // The app moved to /app/; the root is now the public landing page.
 const APP = "./app/";
 const HOME = "./";

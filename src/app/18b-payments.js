@@ -10,6 +10,7 @@ const paidOn = (d) => round2(docPayments(d).reduce((s, p) => s + (Number(p.amoun
 // Credit notes made from this invoice that have been issued. A draft or
 // cancelled one does not change what is owed — the same rule as invoices,
 // the statement and the registers.
+const liveCreditNotesFor = (d) => db.documents.filter(x => x.type === "CN" && x.fromDoc && x.fromDoc.id === d.id && x.status !== "Cancelled");
 const allCreditNotesFor = (d) => db.documents.filter(x => x.type === "CN" && x.fromDoc && x.fromDoc.id === d.id);
 const creditNotesFor = (d) => allCreditNotesFor(d).filter(x => x.status !== "Cancelled" && x.status !== "Draft");
 const creditedOn = (d) => round2(creditNotesFor(d).reduce((s, x) => s + (Number(x.totals && x.totals.total) || 0), 0));
@@ -57,6 +58,7 @@ const openRecordPayment = (d, done) => {
     const receiptId = uid("rcpt");
     d.payments = docPayments(d).concat([{ id: uid("pay"), amount: amt, date: st.date, method: st.method, note: String(st.note || "").trim(),
       receiptId, receiptNo: nextReceiptNo(activeBiz()), cheque: st.method === "Cheque" ? { ...st.cheque } : undefined }]);
+    if (d.status === "Draft") d.status = "Sent"; // paid against, so it has been issued
     syncPaidStatus(d);
     saveDB(); closeModal();
     setTimeout(() => openReceipt(receiptId), 0);
@@ -175,7 +177,9 @@ const creditLeft = (c) => round2(customerCredits(c).reduce((s, x) => s + (Number
 const openInvoicesOf = (c) => bizDocs()
   .filter(d => d.customerId === c.id && d.type === "INV" && d.status !== "Draft" && d.status !== "Cancelled" && balanceDue(d) > 0)
   .sort((a, b) => (a.date || "").localeCompare(b.date || "") || String(a.number).localeCompare(String(b.number)));
-const customerOwes = (c) => round2(openingDue(c) + openInvoicesOf(c).reduce((s, d) => s + balanceDue(d), 0) - creditLeft(c));
+// What a customer owes is exactly their statement's balance — one source, so
+// the customer page, the statement and money owed can never disagree.
+const customerOwes = (c) => customerLedger(c).balance;
 
 // One payment from a customer, spread over what they owe: the opening balance
 // first, then invoices oldest first. Anything left over is kept as an advance.
@@ -253,6 +257,7 @@ const customerLedger = (c, from) => {
     }
   });
   (Array.isArray(c.bounced) ? c.bounced : []).forEach(b => rows.push({ date: b.date, what: `Cheque bounced: ${chequeText(b) || "cheque"} for ${fmt(b.amount)} (receipt ${b.receiptNo || "—"} of ${b.received || "—"}) — the payment is cancelled`, debit: 0, credit: 0 }));
+  customerRefunds(c).forEach(r => rows.push({ date: r.date, what: `Refund paid · ${r.refundNo}${chequeText(r) ? " · " + chequeText(r) : r.method ? " · " + r.method : ""}${r.note ? " · " + r.note : ""}`, debit: Number(r.amount) || 0, credit: 0, refund: true }));
   customerCredits(c).forEach(x => rows.push({ date: x.date, what: "Advance received" + (x.method ? ` · ${x.method}` : "") + (x.note ? ` · ${x.note}` : ""), debit: 0, credit: Number(x.amount) || 0, receiptId: x.receiptId }));
   // One payment spread over several invoices is one line, as the customer
   // sees it: "Payment 6,000 (opening balance 5,000; INV-… 1,000)".
@@ -273,7 +278,9 @@ const customerLedger = (c, from) => {
     r.what = "Payment" + (how ? " · " + how : "") + " (" + r.parts.map(([l, v]) => l + " " + fmt(v)).join("; ") + ")";
   });
   rows.length = 0; rows.push(...merged);
-  rows.sort((a, b) => (a.date || "").localeCompare(b.date || "") || (b.debit - a.debit));
+  // Same day: invoices first, then money received, then refunds paid out.
+  const rank = (r) => r.refund ? 2 : r.debit > 0 ? 0 : 1;
+  rows.sort((a, b) => (a.date || "").localeCompare(b.date || "") || (rank(a) - rank(b)));
   let bal = 0;
   rows.forEach(r => { bal = round2(bal + r.debit - r.credit); r.balance = bal; });
   if (!from) return { rows, balance: bal };
@@ -370,11 +377,14 @@ const computeReceivables = () => {
   };
   bizCustomers().forEach(c => { if (openingDue(c) > 0) add(c.id, openingDue(c), c.opening.date); });
   bizDocs().filter(d => d.type === "INV" && d.status !== "Cancelled" && d.status !== "Draft").forEach(d => add(d.customerId, balanceDue(d), d.dueDate || d.date));
-  // Advances not yet used come off the customer's total.
+  // Each customer's total is their statement balance; advances and other
+  // credits in their favour show as the difference.
   byCust.forEach(row => {
     const c = db.customers.find(x => x.id === row.id);
-    const cr = c ? creditLeft(c) : 0;
-    if (cr > 0) { row.credit = cr; row.all = round2(row.all - cr); totals.all = round2(totals.all - cr); }
+    if (!c) return;
+    const owed = customerOwes(c);
+    const cr = round2(row.all - owed);
+    if (cr > 0.005) { row.credit = cr; totals.all = round2(totals.all - cr); row.all = owed; }
   });
   return { rows: [...byCust.values()].filter(r => r.all > 0.005).sort((a, b) => b.all - a.all), totals };
 };
@@ -558,8 +568,24 @@ const openPurchasesPage = () => {
     if (!list.length) wrap.appendChild(emptyState("receipt", "No purchase bills yet", "Add the bills you get from suppliers, with their VAT.", { label: "+ Add a purchase bill", onclick: () => openPurchaseForm(null, draw) }));
     else {
       wrap.appendChild(el("button", { class: "btn btn-primary", type: "button", style: { marginBottom: "12px" }, onclick: () => openPurchaseForm(null, draw) }, ic("plusCircle", "Add a purchase bill")));
+      // What you owe each supplier, with a Pay button.
+      const owed = supplierBalances().filter(r => r.due > 0);
+      if (owed.length) {
+        const sb = el("section", { class: "acct-box" });
+        sb.appendChild(el("div", { class: "acct-head" }, [el("div", {}, [el("div", { class: "acct-l" }, "You owe suppliers"), el("div", { class: "acct-v due" }, `${cur} ${fmt(owed.reduce((a, r) => a + r.due, 0))}`)])]));
+        const ul = el("ul", { class: "pay-list" });
+        owed.forEach(r => {
+          const li = el("li");
+          li.appendChild(el("span", { class: "pay-how" }, `${r.name} · oldest unpaid ${r.oldest}`));
+          li.appendChild(el("span", { class: "pay-amt" }, `${cur} ${fmt(r.due)}`));
+          li.appendChild(el("button", { type: "button", class: "btn btn-secondary", onclick: () => openPaySupplier(r.name, null, draw) }, "Pay"));
+          ul.appendChild(li);
+        });
+        sb.appendChild(ul);
+        wrap.appendChild(sb);
+      }
       const box = el("div", { class: "list-table" });
-      box.appendChild(listHead("Supplier", [["Date", "d-date"], ["VAT", "p-rate num"], ["Total", "d-total num"]]));
+      box.appendChild(listHead("Supplier", [["Date", "d-date"], ["VAT", "p-rate num"], ["Total", "d-total num"], ["To pay", "d-total num"]]));
       list.forEach(p => {
         const item = el("div", { class: "list-item" });
         const info = el("div", { class: "info", style: { cursor: "pointer" }, onclick: () => openPurchaseForm(p, draw) });
@@ -569,8 +595,12 @@ const openPurchasesPage = () => {
         item.appendChild(liCol(p.date, "d-date"));
         item.appendChild(liCol(fmt(p.vat), "p-rate num"));
         item.appendChild(liCol(`${cur} ${fmt(purchaseTotal(p))}`, "d-total num"));
+        const ps = purchaseState(p);
+        item.appendChild(el("div", { class: "li-col d-total num" }, ps === "paid" ? "Paid" : fmt(purchaseDue(p))));
+        info.querySelector(".name").appendChild(el("span", { class: "status-badge st-" + (ps === "paid" ? "Paid" : ps === "part" ? "Part" : "Unpaid") }, ps === "paid" ? "Paid" : ps === "part" ? "Part paid" : "Unpaid"));
         item.appendChild(rowActions(p.supplier, { label: "Edit", icon: "edit", onclick: () => openPurchaseForm(p, draw) }, [
-          { label: "Delete", icon: "trash", danger: true, onclick: () => confirmModal(`Delete the bill from ${p.supplier} dated ${p.date}?`, () => {
+          ...(ps !== "paid" ? [{ label: "Record payment", icon: "plusCircle", onclick: () => openPaySupplier((p.supplier || "").trim(), p, draw) }] : []),
+          { label: "Delete", icon: "trash", danger: true, onclick: () => confirmModal(`Delete the bill from ${p.supplier} dated ${p.date}?${purchasePaid(p) ? ` Its payments (${cur} ${fmt(purchasePaid(p))}) are deleted with it.` : ""}`, () => {
             db.purchases = db.purchases.filter(x => x.id !== p.id); saveDB(); draw(); toast("Bill deleted");
           }, { title: "Delete bill?", confirmLabel: "Delete" }) },
         ]));
@@ -651,6 +681,7 @@ const renderCustomerAccount = (c, redraw) => {
   const acts = el("div", { class: "list-tools", style: { marginTop: "10px", flexWrap: "wrap" } });
   acts.appendChild(el("button", { type: "button", class: "btn btn-primary", onclick: () => openReceivePayment(c, redraw) }, ic("plusCircle", "Receive payment")));
   acts.appendChild(el("button", { type: "button", class: "btn btn-secondary", onclick: () => { closeModal(); openCustomerStatement(c); } }, ic("file", "Statement")));
+  if (creditLeft(c) > 0) acts.appendChild(el("button", { type: "button", class: "btn btn-secondary", onclick: () => openRefundAdvance(c, redraw) }, "Refund advance"));
   box.appendChild(acts);
   // Receipts for this customer, newest first.
   const rcpts = receiptsOf(c);
@@ -667,6 +698,19 @@ const renderCustomerAccount = (c, redraw) => {
     });
     box.appendChild(rl);
     if (rcpts.length > 8) box.appendChild(el("div", { class: "hint" }, `and ${rcpts.length - 8} older — see the statement`));
+  }
+  const refunds = customerRefunds(c).slice().sort((a, b) => (b.date || "").localeCompare(a.date || ""));
+  if (refunds.length) {
+    box.appendChild(el("div", { class: "form-section-title", style: { margin: "12px 0 2px", fontSize: "13px" } }, "Refunds paid"));
+    const fl = el("ul", { class: "pay-list" });
+    refunds.slice(0, 5).forEach(r => {
+      const li = el("li", { class: "clickable", tabindex: "0", onclick: () => openRefundVoucher(c, r), onkeydown: (e) => { if (e.key === "Enter") openRefundVoucher(c, r); } });
+      li.appendChild(el("span", { class: "pay-when" }, r.date));
+      li.appendChild(el("span", { class: "pay-how" }, [r.refundNo, chequeText(r) || r.method].filter(Boolean).join(" · ")));
+      li.appendChild(el("span", { class: "pay-amt" }, `${cur} ${fmt(r.amount)}`));
+      fl.appendChild(li);
+    });
+    box.appendChild(fl);
   }
   // Advances not used yet can be removed if entered by mistake.
   const unused = customerCredits(c).filter(x => x.remaining > 0);
@@ -686,4 +730,58 @@ const renderCustomerAccount = (c, redraw) => {
     box.appendChild(ul);
   }
   return box;
+};
+
+// ---- money an invoice can no longer hold --------------------------------------------
+// Money received is never lost. When an invoice is cancelled or deleted, or a
+// credit note or an edit leaves it paid more than its total, the money it can
+// no longer hold becomes the customer's advance — with its original date,
+// method and receipt number, so the receipt still adds up and the statement,
+// the customer page and money owed keep agreeing.
+const paymentToAdvance = (c, p, amount, why) => {
+  c.credits = customerCredits(c).concat([{
+    id: uid("adv"), date: p.date, amount: round2(amount), remaining: round2(amount), method: p.method,
+    note: [p.note, why].filter(Boolean).join(" · "), receiptId: p.receiptId || p.id, receiptNo: p.receiptNo, cheque: p.cheque,
+  }]);
+};
+// Take one payment (or part of it) off an invoice and keep the money.
+const takeBackPayment = (c, p, amount, why) => {
+  if (p.fromCredit) {
+    const cr = customerCredits(c).find(x => x.id === p.fromCredit);
+    if (cr) { cr.remaining = round2((Number(cr.remaining) || 0) + amount); return; }
+  }
+  paymentToAdvance(c, p, amount, why);
+};
+// Every payment off an invoice (it is being cancelled or deleted). Returns
+// what is needed to undo it exactly.
+const releaseInvoicePayments = (d, why) => {
+  const c = db.customers.find(x => x.id === d.customerId);
+  if (!c || !docPayments(d).length) return null;
+  const before = { payments: JSON.parse(JSON.stringify(docPayments(d))), credits: JSON.parse(JSON.stringify(customerCredits(c))) };
+  docPayments(d).forEach(p => takeBackPayment(c, p, Number(p.amount) || 0, why));
+  const moved = round2(before.payments.reduce((s, p) => s + (Number(p.amount) || 0), 0));
+  d.payments = [];
+  return { c, before, moved };
+};
+const undoRelease = (d, rel) => { if (!rel) return; d.payments = rel.before.payments; rel.c.credits = rel.before.credits; };
+// An invoice paid more than its total (after a credit note, or edited down):
+// the extra comes off its newest payments and becomes an advance.
+const settleInvoiceExcess = (d) => {
+  if (!d || d.type !== "INV" || d.status === "Cancelled") return 0;
+  let excess = round2(paidOn(d) + creditedOn(d) - (Number(d.totals && d.totals.total) || 0));
+  if (excess <= 0.005) return 0;
+  const c = db.customers.find(x => x.id === d.customerId);
+  if (!c) return 0;
+  const moved = excess;
+  const pays = docPayments(d);
+  for (let i = pays.length - 1; i >= 0 && excess > 0.005; i--) {
+    const p = pays[i];
+    const take = round2(Math.min(Number(p.amount) || 0, excess));
+    takeBackPayment(c, p, take, "overpaid on " + docLabel(d));
+    p.amount = round2((Number(p.amount) || 0) - take);
+    excess = round2(excess - take);
+  }
+  d.payments = pays.filter(p => Number(p.amount) > 0.005);
+  syncPaidStatus(d);
+  return round2(moved - Math.max(0, excess));
 };
