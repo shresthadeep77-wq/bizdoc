@@ -19,6 +19,7 @@ to one country.
 - [Offline & install](https://shresthadeep77-wq.github.io/bizdoc/offline/): Install PI & PO Maker to your home screen or desktop and raise documents with no internet at all. How the offline cache works and how to move your data between devices.
 - [Blog](https://shresthadeep77-wq.github.io/bizdoc/blog/): Practical guides on proforma invoices, quotations, purchase orders and getting VAT right on your documents — for small trading and manufacturing businesses.
 - [Privacy](https://shresthadeep77-wq.github.io/bizdoc/privacy/): There is no account and no server. Everything you type is stored in your own browser and is only sent anywhere if you explicitly back it up to Google Drive.
+- [Support](https://shresthadeep77-wq.github.io/bizdoc/support/): PI & PO Maker is free, with no ads and no account. If it saves you time, you can chip in by QR, eSewa, Khalti or from abroad.
 - [The app itself](https://shresthadeep77-wq.github.io/bizdoc/app/): the tool, which is what the site is for.
 
 ## Blog

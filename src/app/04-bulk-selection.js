@@ -229,7 +229,7 @@ const bankQRText = (b, d, biz) => {
   // issued it; with dynamic QRs on, the same code also asks for the amount.
   if (b.merchantQR) {
     const amt = qrAmountFor(d, biz);
-    return (amt && typeof emvWithAmount === "function" && emvWithAmount(b.merchantQR, amt)) || b.merchantQR;
+    return (amt && typeof emvWithAmount === "function" && emvWithAmount(b.merchantQR, amt, d && d.number)) || b.merchantQR;
   }
   const bankCode = (b.bankCode || b.swift || "").trim();
   if (!b.accountNumber || !b.accountName || !bankCode) return "";

@@ -512,6 +512,8 @@ const renderBusinessForm = (existing, onSave) => {
   const isBankFilled = (b) => !!(String(b.bankName || "").trim() || String(b.accountNumber || "").trim() || b.merchantQR);
   const maskAcct = (n) => { const s = String(n || "").trim(); return s.length > 4 ? "•••• " + s.slice(-4) : s; };
   let expandedId = null;
+  // Accounts with a merchant QR whose bank fields have been opened anyway.
+  const showBankFields = new Set();
 
   // Which account is pre-selected on new documents. Redrawn alongside the list
   // so adding or removing an account keeps the options in sync.
@@ -575,16 +577,40 @@ const renderBusinessForm = (existing, onSave) => {
         const txt = el("div", { class: "merchant-qr-text" });
         txt.appendChild(el("strong", {}, `${b.merchantNetwork || "Merchant"} QR saved`));
         txt.appendChild(el("span", {}, "Documents print this QR instead of making one from the account number."));
-        txt.appendChild(el("button", { type: "button", class: "dash-link", onclick: () => { delete b.merchantQR; delete b.merchantNetwork; renderBanksList(); } }, "Remove merchant QR"));
+        // Whether invoices put the amount in it: only with Dynamic on.
+        const dyn = data.qrMode === "dynamic";
+        txt.appendChild(el("span", { class: "merchant-amt " + (dyn ? "on" : "off") }, dyn
+          ? "Amount: added to invoices and proformas (Dynamic is on)."
+          : "Amount: not added — Payment QR below is set to Static, so the payer types the amount."));
+        const links = el("div", { class: "merchant-qr-links" });
+        if (!dyn) links.appendChild(el("button", { type: "button", class: "dash-link", onclick: () => {
+          const opt = [...document.querySelectorAll(".qr-mode")].find(x => /Dynamic/.test(x.textContent));
+          if (opt) opt.click(); else data.qrMode = "dynamic";
+          renderBanksList();
+        } }, "Add the amount"));
+        links.appendChild(el("button", { type: "button", class: "dash-link", onclick: () => openMerchantQRTest(b) }, "Test with my bank app"));
+        links.appendChild(el("button", { type: "button", class: "dash-link", onclick: () => { delete b.merchantQR; delete b.merchantNetwork; renderBanksList(); } }, "Remove"));
+        txt.appendChild(links);
         mq.appendChild(txt);
         card.appendChild(mq);
+        // What the QR holds: a merchant QR has no account number or bank name
+        // in it, which is why only the name fills in.
+        const det = emvDetails(b.merchantQR);
+        if (det.length) {
+          const dl = el("dl", { class: "merchant-qr-details" });
+          det.forEach(([k, v]) => { dl.appendChild(el("dt", {}, k)); dl.appendChild(el("dd", {}, v)); });
+          card.appendChild(dl);
+          card.appendChild(el("p", { class: "hint", style: { margin: "4px 0 10px" } },
+            "That's everything in this QR — nothing else is needed. Documents print it as issued, under the merchant name."));
+        }
       }
+      const fieldsBox = el("div");
       const bankNameField = inputField("Bank Name", "bankName", b);
-      card.appendChild(el("div", { class: "row" }, [
+      fieldsBox.appendChild(el("div", { class: "row" }, [
         bankNameField,
         inputField("Account Name", "accountName", b),
       ]));
-      card.appendChild(el("div", { class: "row" }, [
+      fieldsBox.appendChild(el("div", { class: "row" }, [
         inputField("Account Number", "accountNumber", b),
         inputField("Branch", "branch", b),
       ]));
@@ -605,8 +631,8 @@ const renderBusinessForm = (existing, onSave) => {
       });
       codeField.appendChild(codeSel);
       codeField.appendChild(el("div", { style: { fontSize: "11px", color: "var(--muted)", marginTop: "4px" } }, b.merchantQR ? "Optional: documents print the saved merchant QR instead." : "Required for a scannable payment QR. Encodes account number, name & bank code."));
-      card.appendChild(codeField);
-      card.appendChild(inputField("Notes (optional)", "notes", b, { textarea: true, rows: 2 }));
+      fieldsBox.appendChild(codeField);
+      fieldsBox.appendChild(inputField("Notes (optional)", "notes", b, { textarea: true, rows: 2 }));
       const qrChip = el("label", { class: "chip-check", style: { width: "auto" } });
       const qrCb = el("input", { type: "checkbox" });
       qrCb.checked = b.showQR !== false;
@@ -614,7 +640,15 @@ const renderBusinessForm = (existing, onSave) => {
       qrCb.addEventListener("change", (e) => b.showQR = e.target.checked);
       qrChip.appendChild(qrCb);
       qrChip.appendChild(el("span", {}, "Show QR code for this account on documents"));
-      card.appendChild(qrChip);
+      fieldsBox.appendChild(qrChip);
+      // A merchant QR needs none of these: it prints as issued, with the
+      // merchant name from the QR. They stay a tap away for anyone who also
+      // wants the bank name and account number printed beside it.
+      if (b.merchantQR && !showBankFields.has(b.id)) {
+        b.showQR = true;
+        card.appendChild(el("button", { type: "button", class: "dash-link", onclick: () => { showBankFields.add(b.id); renderBanksList(); } },
+          b.accountNumber || b.bankName ? "Edit bank name and account number" : "Also print a bank name and account number"));
+      } else card.appendChild(fieldsBox);
       // Done folds the account back into its one-line summary. One left
       // completely empty isn't kept.
       const doneBar = el("div", { class: "bank-done-bar" });

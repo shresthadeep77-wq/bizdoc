@@ -220,7 +220,7 @@ button.stat-tile:hover { box-shadow: var(--shadow-sm); }
 /* Up to two lines, then an ellipsis. One line hid the end of long product
    names, which is often the only part that tells two similar items apart. */
 .list-item .info .name:not([style*="flex"]) { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.list-item .info .sub { font-size: 12px; color: var(--muted); }
+.list-item .info .sub { font-size: 13px; color: var(--muted); }
 .list-item .actions { display: flex; gap: 6px; flex: none; }
 
 /* Row ⋯ menu */
@@ -697,7 +697,7 @@ input[type="number"], .pv-tot-tbl td, .li-row input[type="number"], .amt, .prod-
 .onboard h1 { color: var(--primary); margin-bottom: 8px; }
 .onboard p { color: var(--muted); margin-bottom: 20px; }
 
-.status-badge { display: inline-block; padding: 2px 9px; border-radius: 10px; font-size: 11px; font-weight: 600; margin-left: 6px; animation: fadeIn .3s var(--ease); }
+.status-badge { display: inline-block; padding: 2px 9px; border-radius: 10px; font-size: 12px; font-weight: 600; margin-left: 6px; animation: fadeIn .3s var(--ease); }
 .st-Draft { background: #eef0f3; color: #4b5563; }
 .st-Sent { background: var(--primary-tint); color: var(--primary); }
 .st-Confirmed { background: #d7e6f2; color: var(--primary-dark); }
@@ -751,7 +751,7 @@ input[type="number"], .pv-tot-tbl td, .li-row input[type="number"], .amt, .prod-
 .crumbs [aria-current="page"] { color: var(--text); font-weight: 600; }
 .app-foot { margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--divider); }
 .app-foot-links { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 12px; }
-.app-foot-links a { color: var(--muted); text-decoration: none; }
+.app-foot-links a { color: var(--muted); text-decoration: none; display: inline-block; padding: 6px 0; }
 .app-foot-links a:hover { color: var(--primary); text-decoration: underline; }
 
 /* Shown only when scripting is off — the app itself cannot start without it. */
@@ -1407,7 +1407,7 @@ html:not(.entering) .content .empty-icon { animation: none; }
 .bank-done-bar .btn { min-width: 96px; justify-content: center; }
 
 /* Overdue invoices */
-.status-badge.st-Overdue { background: color-mix(in srgb, var(--danger) 14%, transparent); color: var(--danger); }
+.status-badge.st-Overdue { background: #b3261e; color: #fff; }
 .status-badge.st-Paid { background: color-mix(in srgb, #16a34a 14%, transparent); color: #15803d; }
 .dash-attn-dot.overdue { background: var(--danger); }
 .dash-attn-more { font-size: 12.5px; color: var(--muted); padding: 4px 6px 0 30px; }
@@ -1448,7 +1448,7 @@ details.vat-edit:not([open]) { padding-bottom: 4px; }
 .pay-list { list-style: none; margin: 6px 0 0; padding: 0; border-top: 1px solid var(--divider); }
 .pay-list li { display: flex; align-items: center; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--divider); font-size: 13.5px; }
 .pay-when { flex: none; width: 92px; color: var(--muted); } .pay-how { flex: 1; min-width: 0; } .pay-amt { flex: none; font-weight: 600; font-variant-numeric: tabular-nums; }
-.status-badge.st-Part { background: color-mix(in srgb, #d97706 15%, transparent); color: #b45309; }
+.status-badge.st-Part { background: #fdecc8; color: #8a4b08; }
 .status-badge.st-Unpaid { background: var(--primary-tint); color: var(--primary); }
 /* Money owed / registers */
 .aging-strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; margin: 6px 0 12px; }
@@ -1728,6 +1728,66 @@ label { margin-bottom: 2px; }
 .qr-scan-status { text-align: center; font-weight: 600; margin: 0; }
 .qr-raw { white-space: pre-wrap; word-break: break-all; font-size: 12px; background: var(--surface-2); padding: 10px; border-radius: var(--radius-sm); max-height: 180px; overflow: auto; }
 @media (max-width: 420px) { .bank-add-row { grid-template-columns: 1fr; } }
+
+/* ==================== DESIGN CRITIQUE FIXES ==================== */
+/* Dashboard header: the money, then the way to record a payment. */
+.dash-stats.money { grid-template-columns: 1fr 1fr auto; align-items: stretch; }
+.dash-stats.money .dash-stat-label { text-transform: none; letter-spacing: 0; font-size: 12.5px; }
+.dash-stats.money .dash-stat-num { font-size: 24px; white-space: nowrap; }
+/* Late money: a red rule along the top of its tile, not a red block. */
+.dash-stat.late { box-shadow: inset 0 3px 0 #ff8a80; }
+.dash-receive {
+  display: flex; align-items: center; justify-content: center; gap: 8px; padding: 12px 18px;
+  border-radius: var(--radius-sm); background: #fff; color: var(--primary); font-weight: 700; font-size: 14px; white-space: nowrap;
+}
+.dash-receive:hover { background: var(--primary-tint); }
+[data-theme="dark"] .dash-receive { background: #fff; color: #1a2150; }
+@media (max-width: 640px) {
+  .dash-stats.money { grid-template-columns: 1fr 1fr; }
+  .dash-receive { grid-column: 1 / -1; }
+  .dash-stats.money .dash-stat-num { font-size: 19px; }
+}
+/* Backup reminder as one quiet line at the foot of Needs attention. */
+.dash-backup.slim { margin: 10px 0 0; padding: 8px 10px; }
+.dash-backup.slim .dash-backup-text span { font-size: 12.5px; }
+.dash-backup.slim .btn { padding: 6px 12px; font-size: 13px; }
+
+/* Who paid? */
+.pick-payer { display: flex; flex-direction: column; gap: 10px; }
+.pick-payer-list { display: flex; flex-direction: column; max-height: 60vh; overflow-y: auto; }
+.pick-payer-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 11px 8px; min-height: 44px; border-bottom: 1px solid var(--divider); text-align: left; }
+.pick-payer-row:hover { background: var(--primary-tint); }
+.pick-payer-name { font-weight: 600; }
+.pick-payer-amt { font-size: 13px; color: var(--danger); font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* Page header: the list's main action beside its title (wide screens). */
+.page-head-action { display: none; }
+@media (min-width: 1100px) {
+  .page-head.has-action { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 16px; align-items: end; }
+  .page-head.has-action > :not(.page-head-action) { grid-column: 1; }
+  .page-head-action { display: inline-flex; grid-column: 2; grid-row: 1 / span 3; align-self: end; }
+  .fab { display: none; }
+}
+
+/* Phone rows: the amount on the number line. */
+.li-amt { margin-left: auto; padding-left: 10px; font-weight: 700; color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.list-item .info .name:has(.li-amt) { display: flex; align-items: center; flex-wrap: wrap; }
+@media (min-width: 900px) { .list-table .li-amt { display: none; } }
+
+/* Builder: the total sits with the buttons it belongs to. */
+@media (min-width: 1200px) {
+  .builder-split .step-footer { justify-content: flex-end; gap: 18px; }
+  .builder-split .step-total { flex: 0 1 auto; text-align: right; }
+}
+.merchant-amt { font-weight: 600; }
+.merchant-amt.on { color: #15803d; }
+.merchant-amt.off { color: #8a4b08; }
+[data-theme="dark"] .merchant-amt.on { color: #6fdc9c; }
+[data-theme="dark"] .merchant-amt.off { color: #f5c46b; }
+.merchant-qr-links { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+.merchant-qr-details { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 14px; margin: 0 0 4px; padding: 10px 12px; font-size: 13px; background: var(--surface); border-radius: var(--radius-sm); box-shadow: var(--shadow-sm); }
+.merchant-qr-details dt { color: var(--muted); }
+.merchant-qr-details dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
 </style>
 </head>
 <body>
@@ -5121,7 +5181,7 @@ const bankQRText = (b, d, biz) => {
   // issued it; with dynamic QRs on, the same code also asks for the amount.
   if (b.merchantQR) {
     const amt = qrAmountFor(d, biz);
-    return (amt && typeof emvWithAmount === "function" && emvWithAmount(b.merchantQR, amt)) || b.merchantQR;
+    return (amt && typeof emvWithAmount === "function" && emvWithAmount(b.merchantQR, amt, d && d.number)) || b.merchantQR;
   }
   const bankCode = (b.bankCode || b.swift || "").trim();
   if (!b.accountNumber || !b.accountName || !bankCode) return "";
@@ -5908,6 +5968,15 @@ const renderApp = () => {
   if (crumbs) header.appendChild(crumbs);
   header.appendChild(el("h1", {}, route.h1));
   if (route.lede) header.appendChild(el("p", { class: "page-lede" }, route.lede));
+  const mainAction = {
+    documents: ["New document", () => openNewDocChooser()],
+    customers: ["Add customer", () => openCustomerModal(null)],
+    products: ["Add product", () => openProductModal(null)],
+  }[currentTab];
+  if (mainAction) {
+    header.classList.add("has-action");
+    header.appendChild(el("button", { type: "button", class: "btn btn-primary page-head-action", onclick: mainAction[1] }, ic("plusCircle", mainAction[0])));
+  }
   content.appendChild(header);
 
   if (currentTab === "customers") content.appendChild(renderCustomers());
@@ -6486,6 +6555,38 @@ const docExpiryState = (d) => {
   return null;
 };
 
+// Receive payment from the dashboard: pick who paid (those who owe first,
+// largest first), then the usual payment form.
+const openReceiveFromDash = (owing) => {
+  const cur = activeBiz().currency || "NPR";
+  const wrap = el("div", { class: "pick-payer" });
+  const owe = owing.slice().sort((a, b) => b[1] - a[1]);
+  const others = bizCustomers().filter(c => !owe.some(([o]) => o.id === c.id))
+    .sort((a, b) => (a.companyName || "").localeCompare(b.companyName || ""));
+  const input = el("input", { type: "search", placeholder: "Search customers…", "aria-label": "Search customers" });
+  const list = el("div", { class: "pick-payer-list" });
+  const draw = () => {
+    list.innerHTML = "";
+    const q = input.value.trim().toLowerCase();
+    const hit = (c) => !q || [c.companyName, c.contactName, c.phone].join(" ").toLowerCase().includes(q);
+    const row = (c, amt) => {
+      const b = el("button", { type: "button", class: "pick-payer-row", onclick: () => { closeModal(); setTimeout(() => openReceivePayment(c, () => render()), 0); } });
+      b.appendChild(el("span", { class: "pick-payer-name" }, c.companyName || c.contactName || "Customer"));
+      b.appendChild(el("span", { class: "pick-payer-amt" }, amt > 0 ? `owes ${cur} ${fmt(amt)}` : ""));
+      list.appendChild(b);
+    };
+    owe.filter(([c]) => hit(c)).forEach(([c, v]) => row(c, v));
+    others.filter(hit).forEach(c => row(c, 0));
+    if (!list.children.length) list.appendChild(el("p", { class: "hint" }, "No customer matches."));
+  };
+  input.addEventListener("input", draw);
+  wrap.appendChild(input);
+  wrap.appendChild(list);
+  draw();
+  openModal("Who paid?", wrap, { guard: false });
+  setTimeout(() => input.focus(), 30);
+};
+
 const renderDashboard = () => {
   const wrap = el("div", { class: "dash" });
   const biz = activeBiz();
@@ -6510,17 +6611,34 @@ const renderDashboard = () => {
     "Business settings"));
   hero.appendChild(heroTop);
 
+  // The money first: what customers owe and how much of it is late, with the
+  // way to record a payment right beside it. Before the first document there
+  // is no money to show, so a new business still sees its counts.
   const stats = el("div", { class: "dash-stats" });
-  const stat = (label, val, tab) => {
-    const c = el("button", { class: "dash-stat", type: "button",
-      "aria-label": `${val} ${label} — open ${label.toLowerCase()}`, onclick: () => navigateTo(tab) });
+  const stat = (label, val, aria, onclick, cls) => {
+    const c = el("button", { class: "dash-stat" + (cls ? " " + cls : ""), type: "button", "aria-label": aria, onclick });
     c.appendChild(el("span", { class: "dash-stat-num" }, String(val)));
     c.appendChild(el("span", { class: "dash-stat-label" }, label));
     return c;
   };
-  stats.appendChild(stat("Customers", bizCustomers().length, "customers"));
-  stats.appendChild(stat("Products", bizProducts().length, "products"));
-  stats.appendChild(stat("Documents", docs.length, "documents"));
+  if (docs.length) {
+    const rupees = (n) => `${cur} ${fmt(n).replace(/\.00$/, "")}`;
+    const owing = bizCustomers().map(c => [c, customerOwes(c)]).filter(([, v]) => v > 0.005);
+    const owed = round2(owing.reduce((s, [, v]) => s + v, 0));
+    const late = docs.filter(d => invoiceOverdueDays(d) > 0);
+    const lateAmt = round2(late.reduce((s, d) => s + balanceDue(d), 0));
+    stats.classList.add("money");
+    stats.appendChild(stat(owing.length ? `Owed by ${owing.length} customer${owing.length === 1 ? "" : "s"}` : "Nobody owes you",
+      rupees(owed), `Customers owe you ${rupees(owed)} — show who`, () => { custFilter = "owe"; navigateTo("customers"); }));
+    stats.appendChild(stat(late.length ? `Overdue on ${late.length} invoice${late.length === 1 ? "" : "s"}` : "Nothing overdue",
+      rupees(lateAmt), `${rupees(lateAmt)} overdue — show who`, () => { custFilter = "late"; navigateTo("customers"); }, lateAmt > 0 ? "late" : ""));
+    const rp = el("button", { class: "dash-receive", type: "button", onclick: () => openReceiveFromDash(owing) }, ic("plusCircle", "Receive payment"));
+    stats.appendChild(rp);
+  } else {
+    stats.appendChild(stat("Customers", bizCustomers().length, `${bizCustomers().length} customers — open customers`, () => navigateTo("customers")));
+    stats.appendChild(stat("Products", bizProducts().length, `${bizProducts().length} products — open products`, () => navigateTo("products")));
+    stats.appendChild(stat("Documents", docs.length, "Documents — open documents", () => navigateTo("documents")));
+  }
   hero.appendChild(stats);
   wrap.appendChild(hero);
 
@@ -6587,18 +6705,18 @@ const renderDashboard = () => {
   // Everything lives on this device until it is backed up, so an overdue
   // backup comes before anything else here.
   const due = backupDue();
-  if (due) {
-    const box = el("div", { class: "dash-backup" });
+  const backupLine = () => {
+    const box = el("div", { class: "dash-backup slim" });
     const txt = el("div", { class: "dash-backup-text" });
     txt.appendChild(el("strong", {}, due.reason === "never" ? "Not backed up yet" : "Time to back up"));
     txt.appendChild(el("span", {}, due.reason === "never"
       ? "Your data is only on this device. Save a copy to your Google Drive."
       : due.reason === "days" ? `Last backup was ${due.days} days ago.` : `${due.newDocs} documents made since the last backup.`));
     box.appendChild(txt);
-    box.appendChild(el("button", { class: "btn btn-primary", type: "button", onclick: (e) => gdriveBackup(e.currentTarget) }, ic("cloud", "Back up to Google Drive")));
-    attention.appendChild(box);
-  }
-  if (!expiring.length && !drafts.length && !due && !overdue.length) {
+    box.appendChild(el("button", { class: "btn btn-secondary", type: "button", onclick: (e) => gdriveBackup(e.currentTarget) }, ic("cloud", "Back up")));
+    return box;
+  };
+  if (!expiring.length && !drafts.length && !overdue.length) {
     attention.appendChild(el("p", { class: "dash-empty" }, docs.length
       ? "Nothing waiting — no drafts, and no quotations or proformas about to expire."
       : "Documents that are still drafts or about to expire will appear here."));
@@ -6643,6 +6761,7 @@ const renderDashboard = () => {
     }
     attention.appendChild(ul);
   }
+  if (due) attention.appendChild(backupLine());
   pair.appendChild(attention);
 
   // This month, per document type. Kept per type on purpose: a quotation, the
@@ -8923,8 +9042,9 @@ const renderDocListItem = (d) => {
     : ps === "part" && d.status !== "Draft" && d.status !== "Cancelled" ? el("span", { class: "status-badge st-Part" }, "Part paid")
     : el("span", { class: `status-badge st-${d.status}` }, d.status);
   name.appendChild(badge);
+  if (!DOC_TYPES[d.type].hidePrices) name.appendChild(el("span", { class: "li-amt" }, `${d.currency} ${fmt(d.totals?.total || 0)}`));
   info.appendChild(name);
-  info.appendChild(el("div", { class: "sub li-sub" }, `${cust?.companyName || "—"} • ${d.date} • ${d.currency} ${fmt(d.totals?.total || 0)}`));
+  info.appendChild(el("div", { class: "sub li-sub" }, `${cust?.companyName || "—"} • ${d.date}`));
   item.appendChild(info);
   item.appendChild(liCol(cust?.companyName, "d-cust"));
   item.appendChild(liCol(d.date, "d-date"));
@@ -10863,6 +10983,8 @@ const renderBusinessForm = (existing, onSave) => {
   const isBankFilled = (b) => !!(String(b.bankName || "").trim() || String(b.accountNumber || "").trim() || b.merchantQR);
   const maskAcct = (n) => { const s = String(n || "").trim(); return s.length > 4 ? "•••• " + s.slice(-4) : s; };
   let expandedId = null;
+  // Accounts with a merchant QR whose bank fields have been opened anyway.
+  const showBankFields = new Set();
 
   // Which account is pre-selected on new documents. Redrawn alongside the list
   // so adding or removing an account keeps the options in sync.
@@ -10926,16 +11048,40 @@ const renderBusinessForm = (existing, onSave) => {
         const txt = el("div", { class: "merchant-qr-text" });
         txt.appendChild(el("strong", {}, `${b.merchantNetwork || "Merchant"} QR saved`));
         txt.appendChild(el("span", {}, "Documents print this QR instead of making one from the account number."));
-        txt.appendChild(el("button", { type: "button", class: "dash-link", onclick: () => { delete b.merchantQR; delete b.merchantNetwork; renderBanksList(); } }, "Remove merchant QR"));
+        // Whether invoices put the amount in it: only with Dynamic on.
+        const dyn = data.qrMode === "dynamic";
+        txt.appendChild(el("span", { class: "merchant-amt " + (dyn ? "on" : "off") }, dyn
+          ? "Amount: added to invoices and proformas (Dynamic is on)."
+          : "Amount: not added — Payment QR below is set to Static, so the payer types the amount."));
+        const links = el("div", { class: "merchant-qr-links" });
+        if (!dyn) links.appendChild(el("button", { type: "button", class: "dash-link", onclick: () => {
+          const opt = [...document.querySelectorAll(".qr-mode")].find(x => /Dynamic/.test(x.textContent));
+          if (opt) opt.click(); else data.qrMode = "dynamic";
+          renderBanksList();
+        } }, "Add the amount"));
+        links.appendChild(el("button", { type: "button", class: "dash-link", onclick: () => openMerchantQRTest(b) }, "Test with my bank app"));
+        links.appendChild(el("button", { type: "button", class: "dash-link", onclick: () => { delete b.merchantQR; delete b.merchantNetwork; renderBanksList(); } }, "Remove"));
+        txt.appendChild(links);
         mq.appendChild(txt);
         card.appendChild(mq);
+        // What the QR holds: a merchant QR has no account number or bank name
+        // in it, which is why only the name fills in.
+        const det = emvDetails(b.merchantQR);
+        if (det.length) {
+          const dl = el("dl", { class: "merchant-qr-details" });
+          det.forEach(([k, v]) => { dl.appendChild(el("dt", {}, k)); dl.appendChild(el("dd", {}, v)); });
+          card.appendChild(dl);
+          card.appendChild(el("p", { class: "hint", style: { margin: "4px 0 10px" } },
+            "That's everything in this QR — nothing else is needed. Documents print it as issued, under the merchant name."));
+        }
       }
+      const fieldsBox = el("div");
       const bankNameField = inputField("Bank Name", "bankName", b);
-      card.appendChild(el("div", { class: "row" }, [
+      fieldsBox.appendChild(el("div", { class: "row" }, [
         bankNameField,
         inputField("Account Name", "accountName", b),
       ]));
-      card.appendChild(el("div", { class: "row" }, [
+      fieldsBox.appendChild(el("div", { class: "row" }, [
         inputField("Account Number", "accountNumber", b),
         inputField("Branch", "branch", b),
       ]));
@@ -10956,8 +11102,8 @@ const renderBusinessForm = (existing, onSave) => {
       });
       codeField.appendChild(codeSel);
       codeField.appendChild(el("div", { style: { fontSize: "11px", color: "var(--muted)", marginTop: "4px" } }, b.merchantQR ? "Optional: documents print the saved merchant QR instead." : "Required for a scannable payment QR. Encodes account number, name & bank code."));
-      card.appendChild(codeField);
-      card.appendChild(inputField("Notes (optional)", "notes", b, { textarea: true, rows: 2 }));
+      fieldsBox.appendChild(codeField);
+      fieldsBox.appendChild(inputField("Notes (optional)", "notes", b, { textarea: true, rows: 2 }));
       const qrChip = el("label", { class: "chip-check", style: { width: "auto" } });
       const qrCb = el("input", { type: "checkbox" });
       qrCb.checked = b.showQR !== false;
@@ -10965,7 +11111,15 @@ const renderBusinessForm = (existing, onSave) => {
       qrCb.addEventListener("change", (e) => b.showQR = e.target.checked);
       qrChip.appendChild(qrCb);
       qrChip.appendChild(el("span", {}, "Show QR code for this account on documents"));
-      card.appendChild(qrChip);
+      fieldsBox.appendChild(qrChip);
+      // A merchant QR needs none of these: it prints as issued, with the
+      // merchant name from the QR. They stay a tap away for anyone who also
+      // wants the bank name and account number printed beside it.
+      if (b.merchantQR && !showBankFields.has(b.id)) {
+        b.showQR = true;
+        card.appendChild(el("button", { type: "button", class: "dash-link", onclick: () => { showBankFields.add(b.id); renderBanksList(); } },
+          b.accountNumber || b.bankName ? "Edit bank name and account number" : "Also print a bank name and account number"));
+      } else card.appendChild(fieldsBox);
       // Done folds the account back into its one-line summary. One left
       // completely empty isn't kept.
       const doneBar = el("div", { class: "bank-done-bar" });
@@ -11602,6 +11756,12 @@ const readQRFrom = async (reader, src, w, h, sizes = [1000, 700, 1500]) => {
 const parseEMVFields = (t) => {
   const s = String(t || "");
   if (!/^000201/.test(s)) return null;
+  return parseTLV(s);
+};
+// ID(2) LENGTH(2) VALUE runs, used for the whole code and for the sub-fields
+// inside a template (26–51, 62). null if the lengths don't add up.
+const parseTLV = (t) => {
+  const s = String(t || "");
   const out = [];
   let i = 0;
   while (i < s.length) {
@@ -11628,19 +11788,60 @@ const emvCRCOk = (s) => {
   const m = /6304([0-9A-Fa-f]{4})$/.exec(String(s || ""));
   return !!m && emvCRC(s.slice(0, -4)) === m[1].toUpperCase();
 };
-// The same merchant QR asking for an amount (field 54), with its CRC worked
-// out again. Everything identifying the merchant is left exactly as issued.
-// Returns "" if the code isn't a valid merchant QR, so callers keep the original.
-const emvWithAmount = (raw, amount) => {
+const emvTLV = (id, v) => id + String(v.length).padStart(2, "0") + v;
+// The same merchant QR asking for one payment: the amount (field 54), the
+// document number as the bill number (field 62, sub-field 01), and marked as a
+// one-time QR (field 01 = "12"). Bank apps generally only take the amount
+// from a QR marked one-time; one marked "11" (a shop's reusable QR) has the
+// amount typed by the payer, which is why only the name showed before.
+// Everything identifying the merchant is left exactly as issued, and the CRC
+// is worked out again. Returns "" if the code isn't a valid merchant QR, so
+// callers keep the original.
+const emvWithAmount = (raw, amount, ref) => {
   const fields = parseEMVFields(raw);
   if (!fields || !emvCRCOk(raw) || !(amount > 0)) return "";
   const amt = (Math.round(amount * 100) / 100).toFixed(2);
   if (amt.length > 13) return "";
   const kept = fields.filter(([id]) => id !== "63" && id !== "54");
-  const at = kept.findIndex(([id]) => Number(id) > 54);
-  kept.splice(at < 0 ? kept.length : at, 0, ["54", amt]);
-  const body = kept.map(([id, v]) => id + String(v.length).padStart(2, "0") + v).join("") + "6304";
+  const put = (id, v) => {
+    const i = kept.findIndex(([x]) => x === id);
+    if (i >= 0) { kept[i] = [id, v]; return; }
+    const at = kept.findIndex(([x]) => Number(x) > Number(id));
+    kept.splice(at < 0 ? kept.length : at, 0, [id, v]);
+  };
+  put("01", "12");
+  put("54", amt);
+  // Bill number inside field 62, keeping any sub-fields the bank put there.
+  const bill = String(ref || "").replace(/[^\x20-\x7E]/g, "").trim().slice(0, 25);
+  if (bill) {
+    const old = (kept.find(([x]) => x === "62") || [])[1] || "";
+    const subs = parseTLV(old) || [];
+    const rest = subs.filter(([x]) => x !== "01").map(([x, v]) => emvTLV(x, v)).join("");
+    const v62 = emvTLV("01", bill) + rest;
+    if (v62.length <= 99) put("62", v62);
+  }
+  const body = kept.map(([id, v]) => emvTLV(id, v)).join("") + "6304";
   return body + emvCRC(body);
+};
+// What a merchant QR holds, as label/value pairs for showing the owner.
+const emvDetails = (raw) => {
+  const fields = parseEMVFields(raw);
+  if (!fields) return [];
+  const f = (id) => (fields.find(([x]) => x === id) || [])[1] || "";
+  const out = [];
+  if (f("59")) out.push(["Merchant name", f("59")]);
+  if (f("60")) out.push(["City", f("60")]);
+  const net = emvNetwork(fields);
+  if (net) out.push(["Network", net]);
+  // The merchant's own ID inside its account template (sub-fields other than
+  // the network identifier 00).
+  fields.filter(([id]) => Number(id) >= 26 && Number(id) <= 51).forEach(([, v]) => {
+    (parseTLV(v) || []).filter(([x]) => x !== "00").forEach(([, sv]) => out.push(["Merchant ID", sv]));
+  });
+  if (f("53")) out.push(["Currency", f("53") === "524" ? "NPR (524)" : f("53")]);
+  out.push(["Type", f("01") === "12" ? "One-time QR (amount inside)" : "Shop QR (reusable, payer types the amount)"]);
+  if (f("54")) out.push(["Amount", f("54")]);
+  return out;
 };
 // Which network issued a merchant QR, from the identifiers in its account
 // templates (fields 26–51), for showing the person what they scanned.
@@ -11808,6 +12009,27 @@ qrReader.jsOnly = async () => {
     try { await _jsqrPromise; } catch (e) { return null; }
   }
   return window.jsQR ? { native: null } : null;
+};
+
+// A test code to scan from the screen: the saved merchant QR asking for
+// NPR 10, exactly as an invoice would print it. Scanning it and stopping at
+// the confirm screen shows whether the bank app takes the amount.
+const openMerchantQRTest = (b) => {
+  const wrap = el("div", { class: "qr-test" });
+  const text = emvWithAmount(b.merchantQR, 10, "TEST-0001");
+  if (!text) {
+    wrap.appendChild(el("p", {}, "This saved QR can't take an amount (it isn't a standard merchant QR). Documents print it as it is."));
+  } else {
+    wrap.appendChild(makeQRImg(text, 260, "M", "Test merchant QR asking for NPR 10"));
+    wrap.appendChild(el("p", {}, "Scan this with your bank or wallet app and stop at the confirm screen — don't pay. It asks for NPR 10.00 with bill number TEST-0001."));
+    const ul = el("ul", { class: "qr-test-list" });
+    [["If the amount shows 10.00", "Amounts work: keep Payment QR on Dynamic."],
+     ["If the amount is empty", "Your app ignores amounts in merchant QRs: set Payment QR to Static."],
+     ["If it says invalid QR", "Your app refuses edited merchant QRs: set Payment QR to Static."]]
+      .forEach(([k, v]) => ul.appendChild(el("li", {}, [el("span", {}, k), el("strong", {}, v)])));
+    wrap.appendChild(ul);
+  }
+  openModal("Test the amount", wrap, { guard: false });
 };
 
 // What the person sees after a scan that isn't a bank or merchant QR.
@@ -14549,7 +14771,8 @@ const renderPreview = (d, biz, cust) => {
         const showQR = b.showQR !== false;
         const bankRow = el("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "10px", marginTop: idx ? "8px" : "0", paddingTop: idx ? "6px" : "0", borderTop: idx ? "1px dashed #cbd5e1" : "none" } });
         const details = el("div", { style: { flex: "1" } });
-        const line1 = [b.bankName, b.branch].filter(Boolean).join(" — ");
+        // A merchant-QR account with no bank typed in is headed by its network.
+        const line1 = [b.bankName, b.branch].filter(Boolean).join(" — ") || (b.merchantQR ? `${b.merchantNetwork || "Merchant"} QR` : "");
         if (line1) details.appendChild(el("div", { style: { fontWeight: 700 } }, line1));
         if (b.accountName) details.appendChild(el("div", {}, `A/C Name: ${b.accountName}`));
         if (b.accountNumber) details.appendChild(el("div", {}, `A/C No: ${b.accountNumber}`));
@@ -15348,9 +15571,22 @@ const transferProgress = (title) => {
   };
 };
 
+// Prinsha_Suppliers_backup_2026-11-30_1432.json — named after the business so
+// backups of different businesses (or devices) are told apart at a glance.
+// The file holds every business on this device, so with more than one it says
+// how many more ("_+2"). The time keeps two backups on one day apart.
+const backupFileName = () => {
+  const biz = activeBiz() || db.businesses[0];
+  const name = safeFilePart(biz ? biz.name : "", 40) || "pipomaker";
+  const more = db.businesses.length > 1 ? `_+${db.businesses.length - 1}` : "";
+  const now = new Date();
+  const hhmm = String(now.getHours()).padStart(2, "0") + String(now.getMinutes()).padStart(2, "0");
+  return `${name}${more}_backup_${today()}_${hhmm}.json`;
+};
+
 const exportBackup = async () => {
   track("backup.exported");
-  const filename = `pipomaker_backup_${today()}.json`;
+  const filename = backupFileName();
   const blob = new Blob([JSON.stringify(db, null, 2)], { type: "application/json" });
   const savedBk = await writeToFolder(blob, filename, "backups");
   if (savedBk) {

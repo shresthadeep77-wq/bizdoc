@@ -60,6 +60,12 @@ const readQRFrom = async (reader, src, w, h, sizes = [1000, 700, 1500]) => {
 const parseEMVFields = (t) => {
   const s = String(t || "");
   if (!/^000201/.test(s)) return null;
+  return parseTLV(s);
+};
+// ID(2) LENGTH(2) VALUE runs, used for the whole code and for the sub-fields
+// inside a template (26–51, 62). null if the lengths don't add up.
+const parseTLV = (t) => {
+  const s = String(t || "");
   const out = [];
   let i = 0;
   while (i < s.length) {
@@ -86,19 +92,60 @@ const emvCRCOk = (s) => {
   const m = /6304([0-9A-Fa-f]{4})$/.exec(String(s || ""));
   return !!m && emvCRC(s.slice(0, -4)) === m[1].toUpperCase();
 };
-// The same merchant QR asking for an amount (field 54), with its CRC worked
-// out again. Everything identifying the merchant is left exactly as issued.
-// Returns "" if the code isn't a valid merchant QR, so callers keep the original.
-const emvWithAmount = (raw, amount) => {
+const emvTLV = (id, v) => id + String(v.length).padStart(2, "0") + v;
+// The same merchant QR asking for one payment: the amount (field 54), the
+// document number as the bill number (field 62, sub-field 01), and marked as a
+// one-time QR (field 01 = "12"). Bank apps generally only take the amount
+// from a QR marked one-time; one marked "11" (a shop's reusable QR) has the
+// amount typed by the payer, which is why only the name showed before.
+// Everything identifying the merchant is left exactly as issued, and the CRC
+// is worked out again. Returns "" if the code isn't a valid merchant QR, so
+// callers keep the original.
+const emvWithAmount = (raw, amount, ref) => {
   const fields = parseEMVFields(raw);
   if (!fields || !emvCRCOk(raw) || !(amount > 0)) return "";
   const amt = (Math.round(amount * 100) / 100).toFixed(2);
   if (amt.length > 13) return "";
   const kept = fields.filter(([id]) => id !== "63" && id !== "54");
-  const at = kept.findIndex(([id]) => Number(id) > 54);
-  kept.splice(at < 0 ? kept.length : at, 0, ["54", amt]);
-  const body = kept.map(([id, v]) => id + String(v.length).padStart(2, "0") + v).join("") + "6304";
+  const put = (id, v) => {
+    const i = kept.findIndex(([x]) => x === id);
+    if (i >= 0) { kept[i] = [id, v]; return; }
+    const at = kept.findIndex(([x]) => Number(x) > Number(id));
+    kept.splice(at < 0 ? kept.length : at, 0, [id, v]);
+  };
+  put("01", "12");
+  put("54", amt);
+  // Bill number inside field 62, keeping any sub-fields the bank put there.
+  const bill = String(ref || "").replace(/[^\x20-\x7E]/g, "").trim().slice(0, 25);
+  if (bill) {
+    const old = (kept.find(([x]) => x === "62") || [])[1] || "";
+    const subs = parseTLV(old) || [];
+    const rest = subs.filter(([x]) => x !== "01").map(([x, v]) => emvTLV(x, v)).join("");
+    const v62 = emvTLV("01", bill) + rest;
+    if (v62.length <= 99) put("62", v62);
+  }
+  const body = kept.map(([id, v]) => emvTLV(id, v)).join("") + "6304";
   return body + emvCRC(body);
+};
+// What a merchant QR holds, as label/value pairs for showing the owner.
+const emvDetails = (raw) => {
+  const fields = parseEMVFields(raw);
+  if (!fields) return [];
+  const f = (id) => (fields.find(([x]) => x === id) || [])[1] || "";
+  const out = [];
+  if (f("59")) out.push(["Merchant name", f("59")]);
+  if (f("60")) out.push(["City", f("60")]);
+  const net = emvNetwork(fields);
+  if (net) out.push(["Network", net]);
+  // The merchant's own ID inside its account template (sub-fields other than
+  // the network identifier 00).
+  fields.filter(([id]) => Number(id) >= 26 && Number(id) <= 51).forEach(([, v]) => {
+    (parseTLV(v) || []).filter(([x]) => x !== "00").forEach(([, sv]) => out.push(["Merchant ID", sv]));
+  });
+  if (f("53")) out.push(["Currency", f("53") === "524" ? "NPR (524)" : f("53")]);
+  out.push(["Type", f("01") === "12" ? "One-time QR (amount inside)" : "Shop QR (reusable, payer types the amount)"]);
+  if (f("54")) out.push(["Amount", f("54")]);
+  return out;
 };
 // Which network issued a merchant QR, from the identifiers in its account
 // templates (fields 26–51), for showing the person what they scanned.
@@ -266,6 +313,27 @@ qrReader.jsOnly = async () => {
     try { await _jsqrPromise; } catch (e) { return null; }
   }
   return window.jsQR ? { native: null } : null;
+};
+
+// A test code to scan from the screen: the saved merchant QR asking for
+// NPR 10, exactly as an invoice would print it. Scanning it and stopping at
+// the confirm screen shows whether the bank app takes the amount.
+const openMerchantQRTest = (b) => {
+  const wrap = el("div", { class: "qr-test" });
+  const text = emvWithAmount(b.merchantQR, 10, "TEST-0001");
+  if (!text) {
+    wrap.appendChild(el("p", {}, "This saved QR can't take an amount (it isn't a standard merchant QR). Documents print it as it is."));
+  } else {
+    wrap.appendChild(makeQRImg(text, 260, "M", "Test merchant QR asking for NPR 10"));
+    wrap.appendChild(el("p", {}, "Scan this with your bank or wallet app and stop at the confirm screen — don't pay. It asks for NPR 10.00 with bill number TEST-0001."));
+    const ul = el("ul", { class: "qr-test-list" });
+    [["If the amount shows 10.00", "Amounts work: keep Payment QR on Dynamic."],
+     ["If the amount is empty", "Your app ignores amounts in merchant QRs: set Payment QR to Static."],
+     ["If it says invalid QR", "Your app refuses edited merchant QRs: set Payment QR to Static."]]
+      .forEach(([k, v]) => ul.appendChild(el("li", {}, [el("span", {}, k), el("strong", {}, v)])));
+    wrap.appendChild(ul);
+  }
+  openModal("Test the amount", wrap, { guard: false });
 };
 
 // What the person sees after a scan that isn't a bank or merchant QR.

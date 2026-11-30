@@ -1,5 +1,31 @@
 {
   "counterUrl": "",
   "repo": "shresthadeep77-wq/bizdoc",
-  "branch": "main"
+  "branch": "main",
+  "support": {
+    "qr": "assets/support-qr.png",
+    "qrLabel": "Scan with your Khalti app. Check that it shows Dipesh Shrestha before you pay.",
+    "wallets": [
+      {
+        "provider": "Khalti",
+        "id": "9847183182",
+        "name": "Dipesh Shrestha"
+      },
+      {
+        "provider": "eSewa",
+        "id": "",
+        "name": ""
+      }
+    ],
+    "links": [
+      {
+        "label": "Buy Me a Coffee",
+        "url": ""
+      }
+    ]
+  },
+  "credit": {
+    "name": "Dipesh Shrestha",
+    "url": "https://dipeshshrestha2002.com.np"
+  }
 }

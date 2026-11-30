@@ -88,6 +88,17 @@
       "lede": "No account, no server, no cookies. What you type stays on the device you typed it on.",
       "body": "body-privacy.html",
       "icon3d": "lock"
+    },
+    {
+      "slug": "support/",
+      "file": "support/index.html",
+      "nav": "Support",
+      "footOnly": true,
+      "title": "Support PI & PO Maker — Free Invoice Maker for Nepal",
+      "description": "PI & PO Maker is free, with no ads and no account. If it saves you time, you can chip in by QR, eSewa, Khalti or from abroad.",
+      "h1": "Support PI & PO Maker",
+      "lede": "Free for every shop. If it saves you time, you can help keep it that way.",
+      "body": "body-support.html"
     }
   ]
 }
