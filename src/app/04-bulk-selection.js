@@ -225,6 +225,12 @@ const makeQRImg = (text, px = 96, ecLevel = "L", alt = "QR code", opts = {}) => 
 // paid (tax invoices and proformas) and that have a total.
 const DYNAMIC_QR_TYPES = ["INV", "PI"];
 const bankQRText = (b, d, biz) => {
+  // A merchant QR scanned in Settings (19b-qr-scan.js) prints as the bank
+  // issued it; with dynamic QRs on, the same code also asks for the amount.
+  if (b.merchantQR) {
+    const amt = qrAmountFor(d, biz);
+    return (amt && typeof emvWithAmount === "function" && emvWithAmount(b.merchantQR, amt)) || b.merchantQR;
+  }
   const bankCode = (b.bankCode || b.swift || "").trim();
   if (!b.accountNumber || !b.accountName || !bankCode) return "";
   const payload = {

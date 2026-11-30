@@ -509,7 +509,7 @@ const renderBusinessForm = (existing, onSave) => {
   // A filled-in account collapses into a compact row; only one expands at a time.
   const banksBox = el("div", { class: "field" });
   const banksList = el("div");
-  const isBankFilled = (b) => !!(String(b.bankName || "").trim() || String(b.accountNumber || "").trim());
+  const isBankFilled = (b) => !!(String(b.bankName || "").trim() || String(b.accountNumber || "").trim() || b.merchantQR);
   const maskAcct = (n) => { const s = String(n || "").trim(); return s.length > 4 ? "•••• " + s.slice(-4) : s; };
   let expandedId = null;
 
@@ -547,7 +547,7 @@ const renderBusinessForm = (existing, onSave) => {
         const row = el("div", { class: "list-item" });
         const info = el("div", { class: "info", style: { cursor: "pointer" }, onclick: () => { expandedId = b.id; renderBanksList(); } });
         info.appendChild(el("div", { class: "name" }, b.bankName || "Bank account (not filled in)"));
-        info.appendChild(el("div", { class: "sub" }, [maskAcct(b.accountNumber), b.accountName].filter(Boolean).join(" • ") || "Tap to edit"));
+        info.appendChild(el("div", { class: "sub" }, [b.merchantQR ? (b.merchantNetwork || "Merchant") + " QR" : "", maskAcct(b.accountNumber), b.accountName].filter(Boolean).join(" • ") || "Tap to edit"));
         row.appendChild(info);
         const move = (to) => { const [x] = data.banks.splice(idx, 1); data.banks.splice(to, 0, x); renderBanksList(); };
         const more = [{ label: "Show payment QR", icon: "eye", onclick: () => openBankQRTest(b, data) }];
@@ -566,6 +566,19 @@ const renderBusinessForm = (existing, onSave) => {
         onclick: () => { data.banks.splice(idx, 1); expandedId = null; renderBanksList(); } }, ic("trash")));
       hdr.appendChild(hdrActions);
       card.appendChild(hdr);
+      card.appendChild(el("button", { type: "button", class: "btn btn-secondary btn-full qr-scan-btn",
+        onclick: () => scanIntoBank(b) }, ic("search", "Scan the bank's QR to fill this in")));
+      if (b.merchantQR) {
+        const mq = el("div", { class: "merchant-qr" });
+        const img = makeQRImg(b.merchantQR, 72, "M", "Saved merchant QR");
+        if (img) mq.appendChild(img);
+        const txt = el("div", { class: "merchant-qr-text" });
+        txt.appendChild(el("strong", {}, `${b.merchantNetwork || "Merchant"} QR saved`));
+        txt.appendChild(el("span", {}, "Documents print this QR instead of making one from the account number."));
+        txt.appendChild(el("button", { type: "button", class: "dash-link", onclick: () => { delete b.merchantQR; delete b.merchantNetwork; renderBanksList(); } }, "Remove merchant QR"));
+        mq.appendChild(txt);
+        card.appendChild(mq);
+      }
       const bankNameField = inputField("Bank Name", "bankName", b);
       card.appendChild(el("div", { class: "row" }, [
         bankNameField,
@@ -591,7 +604,7 @@ const renderBusinessForm = (existing, onSave) => {
         codeSel.appendChild(o);
       });
       codeField.appendChild(codeSel);
-      codeField.appendChild(el("div", { style: { fontSize: "11px", color: "var(--muted)", marginTop: "4px" } }, "Required for a scannable payment QR. Encodes account number, name & bank code."));
+      codeField.appendChild(el("div", { style: { fontSize: "11px", color: "var(--muted)", marginTop: "4px" } }, b.merchantQR ? "Optional: documents print the saved merchant QR instead." : "Required for a scannable payment QR. Encodes account number, name & bank code."));
       card.appendChild(codeField);
       card.appendChild(inputField("Notes (optional)", "notes", b, { textarea: true, rows: 2 }));
       const qrChip = el("label", { class: "chip-check", style: { width: "auto" } });
@@ -621,12 +634,30 @@ const renderBusinessForm = (existing, onSave) => {
   renderBanksList();
   banksBox.appendChild(banksList);
   banksBox.appendChild(defaultBankBox);
-  banksBox.appendChild(el("button", { class: "btn btn-secondary btn-full", type: "button", onclick: () => {
-    const b = { id: uid("bank"), bankName: "", accountName: "", accountNumber: "", branch: "", swift: "", bankCode: "", notes: "", showQR: true };
+  const newBank = () => ({ id: uid("bank"), bankName: "", accountName: "", accountNumber: "", branch: "", swift: "", bankCode: "", notes: "", showQR: true });
+  const addByHand = () => {
+    const b = newBank();
     data.banks.push(b);
     expandedId = b.id;
     renderBanksList();
-  }}, "+ Add bank account"));
+  };
+  // Scan into an account (new or open): fill it, open it for checking.
+  const scanIntoBank = (existing) => openQRScanner({ onText: (text) => {
+    const r = parsePaymentQR(text);
+    if (r.kind === "unknown") { showUnknownQR(r.raw, existing ? null : addByHand); return; }
+    const b = existing || newBank();
+    const msg = applyScannedQR(b, r);
+    if (!existing) data.banks.push(b);
+    expandedId = b.id;
+    renderBanksList();
+    toast(msg, "ok", 6000);
+  }});
+  // Two ways in: read the bank's QR, or type the details.
+  const addRow = el("div", { class: "bank-add-row" });
+  addRow.appendChild(el("button", { class: "btn btn-primary", type: "button", onclick: () => scanIntoBank(null) }, ic("search", "Scan the bank's QR")));
+  addRow.appendChild(el("button", { class: "btn btn-secondary", type: "button", onclick: addByHand }, "+ Fill in by hand"));
+  banksBox.appendChild(addRow);
+  banksBox.appendChild(el("div", { class: "hint" }, "Scanning reads the QR from your bank or wallet app (\u201cMy QR\u201d) or your printed merchant QR, from the camera or a screenshot."));
   wrap.appendChild(banksBox);
   wrap.appendChild(renderWalletSettings(data));
   wrap.appendChild(renderQRSettings(data));
@@ -771,10 +802,12 @@ const openBankQRTest = (b, biz) => {
     wrap.appendChild(el("p", {}, "This account can't make a payment QR yet. It needs the account name, the account number, and the bank chosen under \"Bank (for payment QR)\"."));
   } else {
     const logo = biz.qrLogo !== false ? (biz.logo || "") : "";
-    wrap.appendChild(makeQRImg(text, 260, "L", "Payment QR for " + (b.bankName || "this account"), { logo }));
+    wrap.appendChild(makeQRImg(text, 260, logo ? "Q" : "M", "Payment QR for " + (b.bankName || "this account"), { logo }));
     wrap.appendChild(el("p", {}, "Scan it with your own banking or wallet app. Before paying, it should show:"));
     const ul = el("ul", { class: "qr-test-list" });
-    [["Name", b.accountName], ["Account", b.accountNumber], ["Bank", bankNameFromCode(b.bankCode || b.swift) || b.bankName]]
+    (b.merchantQR
+      ? [["Merchant", (parsePaymentQR(b.merchantQR).merchantName) || b.accountName], ["Network", b.merchantNetwork || "Merchant QR"]]
+      : [["Name", b.accountName], ["Account", b.accountNumber], ["Bank", bankNameFromCode(b.bankCode || b.swift) || b.bankName]])
       .forEach(([k, v]) => ul.appendChild(el("li", {}, [el("span", {}, k), el("strong", {}, v || "—")])));
     wrap.appendChild(ul);
     wrap.appendChild(el("p", { class: "hint" }, "If anything differs, fix the account before sending documents. Save first if you just changed it."));
@@ -994,7 +1027,7 @@ const renderQRSettings = (data) => {
     if (!acct) { sample.appendChild(el("p", { class: "look-hint" }, "Add an account with its bank selected to see the QR here.")); return; }
     const demo = { type: "INV", number: "SAMPLE-0001", totals: { total: 12345 } };
     const text = bankQRText(acct, demo, data);
-    const img = makeQRImg(text, 128, "L", "Sample payment QR", { logo: data.qrLogo !== false ? data.logo : "" });
+    const img = makeQRImg(text, 128, data.qrLogo !== false && data.logo ? "Q" : "M", "Sample payment QR", { logo: data.qrLogo !== false ? data.logo : "" });
     if (img) sample.appendChild(img);
     sample.appendChild(el("span", { class: "look-hint" }, data.qrMode === "dynamic"
       ? ((data.currency || "NPR") === "NPR"

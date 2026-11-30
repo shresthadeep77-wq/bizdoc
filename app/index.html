@@ -1686,7 +1686,10 @@ label { margin-bottom: 2px; }
   .pv-layout { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 24px; align-items: start; }
   .pv-main { min-width: 0; }
   .pv-main .preview-wrap { border-radius: var(--radius); }
-  .pv-side { position: sticky; top: 12px; display: flex; flex-direction: column; gap: 12px; }
+  /* Sticks beside the page, but never taller than the window: a long
+     payments list scrolls inside the panel instead of hiding below it. */
+  .pv-side { position: sticky; top: 12px; display: flex; flex-direction: column; gap: 12px;
+    max-height: calc(100vh - 120px); overflow-y: auto; overscroll-behavior: contain; padding-bottom: 2px; }
   .pv-side > * { margin: 0 !important; max-width: none !important; }
 
   .pv-summary { display: block; background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow-sm); padding: 16px 18px; }
@@ -1702,12 +1705,29 @@ label { margin-bottom: 2px; }
   .pv-side .action-bar { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 0; }
   .pv-side .action-bar button { min-width: 0; width: 100%; }
   .pv-side .action-bar button.icon-only { padding: 9px 12px; }
-  .pv-side .action-bar .btn-label, .pv-side .action-bar .icon-only .btn-label { display: inline !important; }
   .pv-side .action-bar .convert-btn { grid-column: 1 / -1; }
   .pv-side .repeat-panel { justify-content: flex-start; background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow-sm); padding: 12px 14px; }
   .pv-side .print-history { text-align: left; }
   .pv-side .pay-panel { box-shadow: var(--shadow-sm); }
 }
+
+/* ==================== BANK QR SCANNER ==================== */
+.bank-add-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+.bank-add-row .btn { justify-content: center; }
+.qr-scan-btn { margin-bottom: 10px; }
+.merchant-qr { display: flex; gap: 12px; align-items: center; padding: 10px; margin-bottom: 10px; background: var(--surface); border-radius: var(--radius-sm); box-shadow: var(--shadow-sm); }
+.merchant-qr img { flex: none; border-radius: 4px; }
+.merchant-qr-text { display: flex; flex-direction: column; gap: 2px; font-size: 12.5px; color: var(--muted); align-items: flex-start; }
+.merchant-qr-text strong { color: var(--text); font-size: 13.5px; }
+.merchant-qr-text .dash-link { padding: 2px 0; min-height: 0; }
+.qr-scan { display: flex; flex-direction: column; gap: 10px; }
+.qr-scan-view { position: relative; width: 100%; max-width: 420px; aspect-ratio: 1; margin: 0 auto; background: #111; border-radius: var(--radius); overflow: hidden; }
+.qr-scan-view video { width: 100%; height: 100%; object-fit: cover; display: block; }
+/* The square to aim at, with the rest of the picture dimmed. */
+.qr-scan-frame { position: absolute; inset: 16%; border: 3px solid #fff; border-radius: 12px; box-shadow: 0 0 0 999px rgba(0,0,0,.35); pointer-events: none; }
+.qr-scan-status { text-align: center; font-weight: 600; margin: 0; }
+.qr-raw { white-space: pre-wrap; word-break: break-all; font-size: 12px; background: var(--surface-2); padding: 10px; border-radius: var(--radius-sm); max-height: 180px; overflow: auto; }
+@media (max-width: 420px) { .bank-add-row { grid-template-columns: 1fr; } }
 </style>
 </head>
 <body>
@@ -5097,6 +5117,12 @@ const makeQRImg = (text, px = 96, ecLevel = "L", alt = "QR code", opts = {}) => 
 // paid (tax invoices and proformas) and that have a total.
 const DYNAMIC_QR_TYPES = ["INV", "PI"];
 const bankQRText = (b, d, biz) => {
+  // A merchant QR scanned in Settings (19b-qr-scan.js) prints as the bank
+  // issued it; with dynamic QRs on, the same code also asks for the amount.
+  if (b.merchantQR) {
+    const amt = qrAmountFor(d, biz);
+    return (amt && typeof emvWithAmount === "function" && emvWithAmount(b.merchantQR, amt)) || b.merchantQR;
+  }
   const bankCode = (b.bankCode || b.swift || "").trim();
   if (!b.accountNumber || !b.accountName || !bankCode) return "";
   const payload = {
@@ -6374,6 +6400,10 @@ const openGlobalSearch = () => {
   setTimeout(() => inp.focus(), 30);
 };
 
+// Mac keyboards use Cmd for the search shortcut (15-keyboard-shortcuts.js
+// accepts both), so the hint says so.
+const isMacLike = () => /Mac|iPhone|iPad/i.test((navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || "");
+
 const renderTopbar = () => {
   const bar = el("header", { class: "topbar" });
   // Branding, not a heading: the <h1> belongs to the section being shown, and a
@@ -6398,8 +6428,8 @@ const renderTopbar = () => {
   sw.appendChild(el("option", { value: "__new__" }, "+ Add business…"));
   const right = el("div", { class: "topbar-right" });
   // One search for customers, products and documents (also Ctrl+K).
-  right.appendChild(el("button", { class: "theme-toggle", type: "button", "aria-label": "Search everything", title: "Search (Ctrl+K)",
-    onclick: () => openGlobalSearch() }, [ic("search"), el("span", { class: "side-only side-search-text" }, "Search"), el("kbd", { class: "side-only" }, "Ctrl K")]));
+  right.appendChild(el("button", { class: "theme-toggle", type: "button", "aria-label": "Search everything", title: isMacLike() ? "Search (⌘K)" : "Search (Ctrl+K)",
+    onclick: () => openGlobalSearch() }, [ic("search"), el("span", { class: "side-only side-search-text" }, "Search"), el("kbd", { class: "side-only" }, isMacLike() ? "⌘K" : "Ctrl K")]));
   const dark = resolvedTheme() === "dark";
   right.appendChild(el("button", { class: "theme-toggle", type: "button",
     "aria-label": dark ? "Switch to light mode" : "Switch to dark mode", title: dark ? "Light mode" : "Dark mode",
@@ -10830,7 +10860,7 @@ const renderBusinessForm = (existing, onSave) => {
   // A filled-in account collapses into a compact row; only one expands at a time.
   const banksBox = el("div", { class: "field" });
   const banksList = el("div");
-  const isBankFilled = (b) => !!(String(b.bankName || "").trim() || String(b.accountNumber || "").trim());
+  const isBankFilled = (b) => !!(String(b.bankName || "").trim() || String(b.accountNumber || "").trim() || b.merchantQR);
   const maskAcct = (n) => { const s = String(n || "").trim(); return s.length > 4 ? "•••• " + s.slice(-4) : s; };
   let expandedId = null;
 
@@ -10868,7 +10898,7 @@ const renderBusinessForm = (existing, onSave) => {
         const row = el("div", { class: "list-item" });
         const info = el("div", { class: "info", style: { cursor: "pointer" }, onclick: () => { expandedId = b.id; renderBanksList(); } });
         info.appendChild(el("div", { class: "name" }, b.bankName || "Bank account (not filled in)"));
-        info.appendChild(el("div", { class: "sub" }, [maskAcct(b.accountNumber), b.accountName].filter(Boolean).join(" • ") || "Tap to edit"));
+        info.appendChild(el("div", { class: "sub" }, [b.merchantQR ? (b.merchantNetwork || "Merchant") + " QR" : "", maskAcct(b.accountNumber), b.accountName].filter(Boolean).join(" • ") || "Tap to edit"));
         row.appendChild(info);
         const move = (to) => { const [x] = data.banks.splice(idx, 1); data.banks.splice(to, 0, x); renderBanksList(); };
         const more = [{ label: "Show payment QR", icon: "eye", onclick: () => openBankQRTest(b, data) }];
@@ -10887,6 +10917,19 @@ const renderBusinessForm = (existing, onSave) => {
         onclick: () => { data.banks.splice(idx, 1); expandedId = null; renderBanksList(); } }, ic("trash")));
       hdr.appendChild(hdrActions);
       card.appendChild(hdr);
+      card.appendChild(el("button", { type: "button", class: "btn btn-secondary btn-full qr-scan-btn",
+        onclick: () => scanIntoBank(b) }, ic("search", "Scan the bank's QR to fill this in")));
+      if (b.merchantQR) {
+        const mq = el("div", { class: "merchant-qr" });
+        const img = makeQRImg(b.merchantQR, 72, "M", "Saved merchant QR");
+        if (img) mq.appendChild(img);
+        const txt = el("div", { class: "merchant-qr-text" });
+        txt.appendChild(el("strong", {}, `${b.merchantNetwork || "Merchant"} QR saved`));
+        txt.appendChild(el("span", {}, "Documents print this QR instead of making one from the account number."));
+        txt.appendChild(el("button", { type: "button", class: "dash-link", onclick: () => { delete b.merchantQR; delete b.merchantNetwork; renderBanksList(); } }, "Remove merchant QR"));
+        mq.appendChild(txt);
+        card.appendChild(mq);
+      }
       const bankNameField = inputField("Bank Name", "bankName", b);
       card.appendChild(el("div", { class: "row" }, [
         bankNameField,
@@ -10912,7 +10955,7 @@ const renderBusinessForm = (existing, onSave) => {
         codeSel.appendChild(o);
       });
       codeField.appendChild(codeSel);
-      codeField.appendChild(el("div", { style: { fontSize: "11px", color: "var(--muted)", marginTop: "4px" } }, "Required for a scannable payment QR. Encodes account number, name & bank code."));
+      codeField.appendChild(el("div", { style: { fontSize: "11px", color: "var(--muted)", marginTop: "4px" } }, b.merchantQR ? "Optional: documents print the saved merchant QR instead." : "Required for a scannable payment QR. Encodes account number, name & bank code."));
       card.appendChild(codeField);
       card.appendChild(inputField("Notes (optional)", "notes", b, { textarea: true, rows: 2 }));
       const qrChip = el("label", { class: "chip-check", style: { width: "auto" } });
@@ -10942,12 +10985,30 @@ const renderBusinessForm = (existing, onSave) => {
   renderBanksList();
   banksBox.appendChild(banksList);
   banksBox.appendChild(defaultBankBox);
-  banksBox.appendChild(el("button", { class: "btn btn-secondary btn-full", type: "button", onclick: () => {
-    const b = { id: uid("bank"), bankName: "", accountName: "", accountNumber: "", branch: "", swift: "", bankCode: "", notes: "", showQR: true };
+  const newBank = () => ({ id: uid("bank"), bankName: "", accountName: "", accountNumber: "", branch: "", swift: "", bankCode: "", notes: "", showQR: true });
+  const addByHand = () => {
+    const b = newBank();
     data.banks.push(b);
     expandedId = b.id;
     renderBanksList();
-  }}, "+ Add bank account"));
+  };
+  // Scan into an account (new or open): fill it, open it for checking.
+  const scanIntoBank = (existing) => openQRScanner({ onText: (text) => {
+    const r = parsePaymentQR(text);
+    if (r.kind === "unknown") { showUnknownQR(r.raw, existing ? null : addByHand); return; }
+    const b = existing || newBank();
+    const msg = applyScannedQR(b, r);
+    if (!existing) data.banks.push(b);
+    expandedId = b.id;
+    renderBanksList();
+    toast(msg, "ok", 6000);
+  }});
+  // Two ways in: read the bank's QR, or type the details.
+  const addRow = el("div", { class: "bank-add-row" });
+  addRow.appendChild(el("button", { class: "btn btn-primary", type: "button", onclick: () => scanIntoBank(null) }, ic("search", "Scan the bank's QR")));
+  addRow.appendChild(el("button", { class: "btn btn-secondary", type: "button", onclick: addByHand }, "+ Fill in by hand"));
+  banksBox.appendChild(addRow);
+  banksBox.appendChild(el("div", { class: "hint" }, "Scanning reads the QR from your bank or wallet app (\u201cMy QR\u201d) or your printed merchant QR, from the camera or a screenshot."));
   wrap.appendChild(banksBox);
   wrap.appendChild(renderWalletSettings(data));
   wrap.appendChild(renderQRSettings(data));
@@ -11092,10 +11153,12 @@ const openBankQRTest = (b, biz) => {
     wrap.appendChild(el("p", {}, "This account can't make a payment QR yet. It needs the account name, the account number, and the bank chosen under \"Bank (for payment QR)\"."));
   } else {
     const logo = biz.qrLogo !== false ? (biz.logo || "") : "";
-    wrap.appendChild(makeQRImg(text, 260, "L", "Payment QR for " + (b.bankName || "this account"), { logo }));
+    wrap.appendChild(makeQRImg(text, 260, logo ? "Q" : "M", "Payment QR for " + (b.bankName || "this account"), { logo }));
     wrap.appendChild(el("p", {}, "Scan it with your own banking or wallet app. Before paying, it should show:"));
     const ul = el("ul", { class: "qr-test-list" });
-    [["Name", b.accountName], ["Account", b.accountNumber], ["Bank", bankNameFromCode(b.bankCode || b.swift) || b.bankName]]
+    (b.merchantQR
+      ? [["Merchant", (parsePaymentQR(b.merchantQR).merchantName) || b.accountName], ["Network", b.merchantNetwork || "Merchant QR"]]
+      : [["Name", b.accountName], ["Account", b.accountNumber], ["Bank", bankNameFromCode(b.bankCode || b.swift) || b.bankName]])
       .forEach(([k, v]) => ul.appendChild(el("li", {}, [el("span", {}, k), el("strong", {}, v || "—")])));
     wrap.appendChild(ul);
     wrap.appendChild(el("p", { class: "hint" }, "If anything differs, fix the account before sending documents. Save first if you just changed it."));
@@ -11315,7 +11378,7 @@ const renderQRSettings = (data) => {
     if (!acct) { sample.appendChild(el("p", { class: "look-hint" }, "Add an account with its bank selected to see the QR here.")); return; }
     const demo = { type: "INV", number: "SAMPLE-0001", totals: { total: 12345 } };
     const text = bankQRText(acct, demo, data);
-    const img = makeQRImg(text, 128, "L", "Sample payment QR", { logo: data.qrLogo !== false ? data.logo : "" });
+    const img = makeQRImg(text, 128, data.qrLogo !== false && data.logo ? "Q" : "M", "Sample payment QR", { logo: data.qrLogo !== false ? data.logo : "" });
     if (img) sample.appendChild(img);
     sample.appendChild(el("span", { class: "look-hint" }, data.qrMode === "dynamic"
       ? ((data.currency || "NPR") === "NPR"
@@ -11475,6 +11538,288 @@ const renderSettingsData = (biz) => {
     );
   }}, ic("trash", "Delete this business")));
   return dc;
+};
+
+// ==================== SCAN A BANK'S QR ====================
+// Fills in a bank account from the QR the bank already gave you, instead of
+// typing it. Two kinds are understood:
+//
+// - An account QR: the small JSON block Nepali banking apps show under "My QR"
+//   ({accountName, accountNumber, bankCode}). Its details fill the form.
+// - A merchant QR (Fonepay, NepalPay and other EMVCo codes, starting
+//   "000201"). These don't carry an account number — they point at a
+//   merchant account the bank set up — so the code itself is kept and printed
+//   on documents exactly as the bank issued it.
+//
+// Reading the picture uses the browser's own QR reader where there is one
+// (Chrome on Android, Safari) and jsQR otherwise (Chrome on Windows), which is
+// fetched from lib/ only the first time someone scans.
+
+let _jsqrPromise = null;
+const qrReader = async () => {
+  if (typeof BarcodeDetector !== "undefined") {
+    try {
+      const formats = await BarcodeDetector.getSupportedFormats();
+      if (formats.includes("qr_code")) return { native: new BarcodeDetector({ formats: ["qr_code"] }) };
+    } catch (e) { /* fall through to jsQR */ }
+  }
+  if (!window.jsQR) {
+    if (!_jsqrPromise) {
+      _jsqrPromise = loadScriptOnce("../lib/jsqr.js");
+      _jsqrPromise.catch(() => { _jsqrPromise = null; }); // retry next time (may have been offline)
+    }
+    try { await _jsqrPromise; } catch (e) { return null; }
+  }
+  return window.jsQR ? { native: null } : null;
+};
+
+// Text of the first QR in an image, video frame or canvas source, or "".
+// Photos are tried at a few sizes: a QR that is small in a big screenshot reads
+// better scaled down, a blurry one better at full size.
+const _qrCanvas = document.createElement ? document.createElement("canvas") : null;
+const readQRFrom = async (reader, src, w, h, sizes = [1000, 700, 1500]) => {
+  if (reader.native) {
+    try { const r = await reader.native.detect(src); if (r && r[0] && r[0].rawValue) return r[0].rawValue; } catch (e) { /* try jsQR below if loaded */ }
+    if (!window.jsQR) return "";
+  }
+  if (!w || !h) return "";
+  const g = _qrCanvas.getContext("2d", { willReadFrequently: true });
+  for (const max of sizes) {
+    const sc = Math.min(1, max / Math.max(w, h));
+    const cw = Math.max(1, Math.round(w * sc)), ch = Math.max(1, Math.round(h * sc));
+    _qrCanvas.width = cw; _qrCanvas.height = ch;
+    g.drawImage(src, 0, 0, cw, ch);
+    const img = g.getImageData(0, 0, cw, ch);
+    const r = window.jsQR(img.data, cw, ch, { inversionAttempts: sizes.length > 1 ? "attemptBoth" : "dontInvert" });
+    if (r && r.data) return r.data;
+  }
+  return "";
+};
+
+// ---- What a scanned QR says -------------------------------------------------
+// EMVCo merchant QR: a run of ID(2) LENGTH(2) VALUE fields ending in a CRC
+// (field 63). Returns the fields in order, or null if it isn't one.
+const parseEMVFields = (t) => {
+  const s = String(t || "");
+  if (!/^000201/.test(s)) return null;
+  const out = [];
+  let i = 0;
+  while (i < s.length) {
+    const id = s.slice(i, i + 2), len = Number(s.slice(i + 2, i + 4));
+    if (!/^\d\d$/.test(id) || !/^\d\d$/.test(s.slice(i + 2, i + 4))) return null;
+    const val = s.slice(i + 4, i + 4 + len);
+    if (val.length !== len) return null;
+    out.push([id, val]);
+    i += 4 + len;
+  }
+  return out;
+};
+// CRC-16/CCITT-FALSE over the UTF-8 bytes, as EMVCo field 63 uses.
+const emvCRC = (s) => {
+  const bytes = new TextEncoder().encode(s);
+  let crc = 0xFFFF;
+  for (const b of bytes) {
+    crc ^= b << 8;
+    for (let k = 0; k < 8; k++) crc = (crc & 0x8000) ? ((crc << 1) ^ 0x1021) & 0xFFFF : (crc << 1) & 0xFFFF;
+  }
+  return crc.toString(16).toUpperCase().padStart(4, "0");
+};
+const emvCRCOk = (s) => {
+  const m = /6304([0-9A-Fa-f]{4})$/.exec(String(s || ""));
+  return !!m && emvCRC(s.slice(0, -4)) === m[1].toUpperCase();
+};
+// The same merchant QR asking for an amount (field 54), with its CRC worked
+// out again. Everything identifying the merchant is left exactly as issued.
+// Returns "" if the code isn't a valid merchant QR, so callers keep the original.
+const emvWithAmount = (raw, amount) => {
+  const fields = parseEMVFields(raw);
+  if (!fields || !emvCRCOk(raw) || !(amount > 0)) return "";
+  const amt = (Math.round(amount * 100) / 100).toFixed(2);
+  if (amt.length > 13) return "";
+  const kept = fields.filter(([id]) => id !== "63" && id !== "54");
+  const at = kept.findIndex(([id]) => Number(id) > 54);
+  kept.splice(at < 0 ? kept.length : at, 0, ["54", amt]);
+  const body = kept.map(([id, v]) => id + String(v.length).padStart(2, "0") + v).join("") + "6304";
+  return body + emvCRC(body);
+};
+// Which network issued a merchant QR, from the identifiers in its account
+// templates (fields 26–51), for showing the person what they scanned.
+const emvNetwork = (fields) => {
+  const ids = fields.filter(([id]) => Number(id) >= 26 && Number(id) <= 51).map(([, v]) => v.toLowerCase()).join(" ");
+  if (/fonepay/.test(ids)) return "Fonepay";
+  if (/nepalpay|nchl/.test(ids)) return "NepalPay";
+  if (/esewa/.test(ids)) return "eSewa";
+  if (/khalti/.test(ids)) return "Khalti";
+  return "";
+};
+
+// { kind: "account", accountName, accountNumber, bankCode, bankName }
+// { kind: "merchant", raw, merchantName, city, network }
+// { kind: "unknown", raw }
+const parsePaymentQR = (text) => {
+  const t = String(text || "").trim();
+  if (t.startsWith("{")) {
+    try {
+      const j = JSON.parse(t);
+      const keys = Object.keys(j || {});
+      const pick = (...names) => {
+        for (const n of names) {
+          const k = keys.find(x => x.toLowerCase() === n.toLowerCase());
+          if (k && j[k] != null && String(j[k]).trim()) return String(j[k]).trim();
+        }
+        return "";
+      };
+      const r = {
+        kind: "account",
+        accountNumber: pick("accountNumber", "accountNo", "account_number", "acNo", "account"),
+        accountName: pick("accountName", "account_name", "acName", "name"),
+        bankCode: pick("bankCode", "bank_code", "swift", "swiftCode", "bic"),
+        bankName: pick("bankName", "bank_name", "bank"),
+      };
+      if (r.accountNumber || r.accountName) return r;
+    } catch (e) { /* not JSON after all */ }
+  }
+  const fields = parseEMVFields(t);
+  if (fields && emvCRCOk(t)) {
+    const f = (id) => (fields.find(([x]) => x === id) || [])[1] || "";
+    return { kind: "merchant", raw: t, merchantName: f("59"), city: f("60"), network: emvNetwork(fields) };
+  }
+  return { kind: "unknown", raw: t };
+};
+
+// Put what a QR says into a bank account. Returns a sentence saying what was
+// filled in, for the toast.
+const applyScannedQR = (b, r) => {
+  if (r.kind === "account") {
+    if (r.accountName) b.accountName = r.accountName;
+    if (r.accountNumber) b.accountNumber = r.accountNumber;
+    const known = r.bankCode && NEPAL_BANK_CODES.some(([c]) => c === r.bankCode);
+    if (known) { b.bankCode = r.bankCode; b.swift = r.bankCode; }
+    if (!b.bankName) b.bankName = (known && bankNameFromCode(r.bankCode)) || r.bankName || "";
+    delete b.merchantQR; delete b.merchantNetwork;
+    return known || !r.bankCode
+      ? "Account details filled in from the QR. Check them, then press Done."
+      : `Filled in. The QR's bank code (${r.bankCode}) isn't in the list, so choose the bank yourself.`;
+  }
+  if (r.kind === "merchant") {
+    b.merchantQR = r.raw;
+    b.merchantNetwork = r.network || "";
+    if (!b.accountName && r.merchantName) b.accountName = r.merchantName;
+    return `${r.network || "Merchant"} QR saved: documents will print it as your bank issued it. Add the bank name and account number if you want them printed too.`;
+  }
+  return "";
+};
+
+// ---- The scanner -------------------------------------------------------------
+// Camera when there is one (it asks permission the first time), and a button to
+// read a photo or screenshot of the QR instead. Calls onText with the first QR
+// it reads and closes.
+const openQRScanner = ({ title = "Scan the bank's QR", onText }) => {
+  const wrap = el("div", { class: "qr-scan" });
+  const view = el("div", { class: "qr-scan-view" });
+  const video = el("video", { playsinline: "", muted: "", autoplay: "", "aria-label": "Camera view" });
+  video.muted = true;
+  view.appendChild(video);
+  view.appendChild(el("div", { class: "qr-scan-frame", "aria-hidden": "true" }));
+  wrap.appendChild(view);
+  const status = el("p", { class: "qr-scan-status", role: "status", "aria-live": "polite" }, "Starting the camera…");
+  wrap.appendChild(status);
+  const file = el("input", { type: "file", accept: "image/*", hidden: "", style: { display: "none" } });
+  const pickBtn = el("button", { type: "button", class: "btn btn-secondary btn-full", onclick: () => file.click() }, ic("image", "Choose a photo or screenshot of the QR"));
+  wrap.appendChild(pickBtn);
+  wrap.appendChild(file);
+  wrap.appendChild(el("p", { class: "hint" }, "Use the QR your bank or wallet app shows under “My QR”, or the printed merchant QR from your counter. Nothing leaves this device."));
+
+  let stream = null, done = false, reader = null;
+  const stop = () => { if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; } };
+  const finish = (text) => {
+    if (done) return;
+    done = true; stop();
+    closeModal();
+    setTimeout(() => onText(text), 0);
+  };
+
+  // A photo or screenshot.
+  file.addEventListener("change", async () => {
+    const f = file.files && file.files[0];
+    file.value = "";
+    if (!f) return;
+    status.textContent = "Reading the picture…";
+    reader = reader || await qrReader();
+    if (!reader) { status.textContent = "Couldn't load the QR reader. Connect to the internet once, then try again — or fill in the details by hand."; return; }
+    const url = URL.createObjectURL(f);
+    const img = new Image();
+    img.onload = async () => {
+      let text = await readQRFrom(reader, img, img.naturalWidth, img.naturalHeight);
+      // The browser's reader sometimes misses a QR in a large screenshot;
+      // jsQR gets a second go before giving up.
+      if (!text && reader.native) {
+        reader = await qrReader.jsOnly();
+        if (reader) text = await readQRFrom(reader, img, img.naturalWidth, img.naturalHeight);
+      }
+      URL.revokeObjectURL(url);
+      if (text) finish(text);
+      else status.textContent = "No QR found in that picture. Crop it closer to the QR, or try a sharper photo.";
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); status.textContent = "That file isn't a picture this browser can open."; };
+    img.src = url;
+  });
+
+  openModal(title, wrap, { guard: false });
+
+  // The camera, read a few times a second until a QR turns up or the
+  // scanner is closed (any way: Back, Esc, the close button).
+  (async () => {
+    reader = await qrReader();
+    if (!reader) { view.remove(); status.textContent = "Couldn't load the QR reader. Connect to the internet once, then try again — or fill in the details by hand."; return; }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      view.remove(); status.textContent = "This browser can't use the camera here. Choose a photo or screenshot of the QR instead.";
+      return;
+    }
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: false });
+    } catch (e) {
+      view.remove();
+      status.textContent = e && e.name === "NotAllowedError"
+        ? "Camera permission was refused. Allow it in the browser's site settings, or choose a photo or screenshot of the QR instead."
+        : "No camera found. Choose a photo or screenshot of the QR instead.";
+      return;
+    }
+    if (!document.contains(video)) { stop(); return; } // closed while asking
+    video.srcObject = stream;
+    try { await video.play(); } catch (e) { /* autoplay attribute covers it */ }
+    status.textContent = "Hold the QR inside the square.";
+    const tick = async () => {
+      if (done) return;
+      if (!document.contains(video)) { stop(); return; }
+      if (video.readyState >= 2 && video.videoWidth) {
+        const text = await readQRFrom(reader, video, video.videoWidth, video.videoHeight, [720]);
+        if (text) { finish(text); return; }
+      }
+      setTimeout(tick, 220);
+    };
+    tick();
+  })();
+};
+// jsQR on its own, for a second try when the browser's reader found nothing.
+qrReader.jsOnly = async () => {
+  if (!window.jsQR) {
+    if (!_jsqrPromise) { _jsqrPromise = loadScriptOnce("../lib/jsqr.js"); _jsqrPromise.catch(() => { _jsqrPromise = null; }); }
+    try { await _jsqrPromise; } catch (e) { return null; }
+  }
+  return window.jsQR ? { native: null } : null;
+};
+
+// What the person sees after a scan that isn't a bank or merchant QR.
+const showUnknownQR = (raw, onManual) => {
+  const wrap = el("div");
+  wrap.appendChild(el("p", {}, "This QR isn't a bank account or merchant payment QR, so nothing was filled in. It says:"));
+  wrap.appendChild(el("pre", { class: "qr-raw" }, String(raw).slice(0, 400)));
+  const bar = el("div", { class: "action-bar" });
+  bar.appendChild(el("button", { type: "button", class: "btn btn-secondary", onclick: closeModal }, "Close"));
+  if (onManual) bar.appendChild(el("button", { type: "button", class: "btn btn-primary", onclick: () => { closeModal(); onManual(); } }, "Fill in by hand"));
+  wrap.appendChild(bar);
+  openModal("Not a payment QR", wrap, { guard: false });
 };
 
 // ==================== MODALS AND PAGES ====================
@@ -12128,7 +12473,7 @@ const shownWallets = (biz) => (biz.wallets || []).filter(w => w.show !== false &
 // else the first account. (Older documents saved with no choice follow the
 // default too, rather than listing every account.)
 const ALL_BANKS = "__all__";
-const usableBanks = (biz) => (Array.isArray(biz.banks) ? biz.banks : []).filter(b => b.bankName || b.accountName || b.accountNumber || b.notes);
+const usableBanks = (biz) => (Array.isArray(biz.banks) ? biz.banks : []).filter(b => b.bankName || b.accountName || b.accountNumber || b.notes || b.merchantQR);
 const defaultBankFor = (biz) => {
   const banks = usableBanks(biz);
   if (biz.defaultBankId === ALL_BANKS) return ALL_BANKS;
@@ -13956,20 +14301,24 @@ const renderPreview = (d, biz, cust) => {
     // Ship-to and shipping details print only when there is something in
     // them — a column of dashes is noise on paper. A delivery note keeps the
     // shipping box, blank lines and all, for the driver to fill in by hand.
-    const shipFilled = !!(shipping.deliveryLocation || shipping.shipDate || shipping.grossWeight || shipping.cubicWeight || shipping.totalPackages);
+    // "land" is the default freight type, so only a chosen sea or air counts
+    // as filled in on its own; land still prints beside other shipping lines.
+    const freightChosen = !!shipping.freightType && shipping.freightType !== "land";
+    const shipFilled = !!(shipping.deliveryLocation || shipping.shipDate || shipping.grossWeight || shipping.cubicWeight || shipping.totalPackages || freightChosen);
     const showDetails = d.type === "DN" || shipFilled;
     const shipBox = el("div");
     if (shipping.deliveryLocation) shipBox.appendChild(el("div", { style: { fontWeight: 600 } }, shipping.deliveryLocation));
+    // Only the delivery address goes here; the customer's email, registration
+    // and EXIM code belong to the customer box.
     if (cust) {
-      if (cust.regNo) shipBox.appendChild(el("div", {}, "REGISTRATION NO. " + cust.regNo));
       const sa1 = cust.sameAsBill ? cust.addr1 : cust.shipAddr1;
       const sa2 = cust.sameAsBill ? cust.addr2 : cust.shipAddr2;
       if (sa1) shipBox.appendChild(el("div", {}, sa1));
-      if (cust.email) shipBox.appendChild(el("div", {}, cust.email));
       if (sa2) shipBox.appendChild(el("div", {}, sa2));
-      if (cust.eximCode) shipBox.appendChild(el("div", {}, "EXIM CODE - " + cust.eximCode));
     }
-    const showShipTo = shipBox.children.length > 0;
+    // A quotation names a delivery address only once shipping is being
+    // discussed (as before); other documents show it whenever there is one.
+    const showShipTo = shipBox.children.length > 0 && (!isQuote || shipFilled);
     const nCols = 1 + (showShipTo ? 1 : 0) + (showDetails ? 1 : 0);
     const gridCols = nCols === 3 ? "1fr 1fr 1fr" : nCols === 2 ? "1fr 1fr" : "1fr";
     const c3wrap = el("div");
@@ -13987,6 +14336,9 @@ const renderPreview = (d, biz, cust) => {
       if (cust.addr2) custBox.appendChild(el("div", {}, cust.addr2));
       custBox.appendChild(el("div", {}, cust.phone));
       if (cust.vatNo) custBox.appendChild(el("div", {}, "VAT/PAN: " + cust.vatNo));
+      if (cust.email) custBox.appendChild(el("div", {}, cust.email));
+      if (cust.regNo) custBox.appendChild(el("div", {}, "REGISTRATION NO. " + cust.regNo));
+      if (cust.eximCode) custBox.appendChild(el("div", {}, "EXIM CODE - " + cust.eximCode));
     }
     c3.appendChild(custBox);
     if (showShipTo) c3.appendChild(shipBox);
@@ -14211,7 +14563,7 @@ const renderPreview = (d, biz, cust) => {
           const qrLabel = "Scan-to-pay QR code for "
             + [b.bankName, b.accountName, b.accountNumber ? "account " + b.accountNumber : "", qrAmt ? `amount ${d.currency || biz.currency || "NPR"} ${fmt(qrAmt)}` : ""]
               .filter(Boolean).join(", ");
-          const qrImg = qrText ? makeQRImg(qrText, qrLogo ? 104 : 96, "L", qrLabel, { logo: qrLogo }) : null;
+          const qrImg = qrText ? makeQRImg(qrText, qrLogo ? 104 : 96, qrLogo ? "Q" : "M", qrLabel, { logo: qrLogo }) : null;
           if (qrImg) {
             const qrBox = el("div", { style: { textAlign: "center", flexShrink: "0" } });
             qrBox.appendChild(qrImg);

@@ -22,7 +22,7 @@ const shownWallets = (biz) => (biz.wallets || []).filter(w => w.show !== false &
 // else the first account. (Older documents saved with no choice follow the
 // default too, rather than listing every account.)
 const ALL_BANKS = "__all__";
-const usableBanks = (biz) => (Array.isArray(biz.banks) ? biz.banks : []).filter(b => b.bankName || b.accountName || b.accountNumber || b.notes);
+const usableBanks = (biz) => (Array.isArray(biz.banks) ? biz.banks : []).filter(b => b.bankName || b.accountName || b.accountNumber || b.notes || b.merchantQR);
 const defaultBankFor = (biz) => {
   const banks = usableBanks(biz);
   if (biz.defaultBankId === ALL_BANKS) return ALL_BANKS;

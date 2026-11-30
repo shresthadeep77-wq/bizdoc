@@ -56,20 +56,24 @@ const renderPreview = (d, biz, cust) => {
     // Ship-to and shipping details print only when there is something in
     // them — a column of dashes is noise on paper. A delivery note keeps the
     // shipping box, blank lines and all, for the driver to fill in by hand.
-    const shipFilled = !!(shipping.deliveryLocation || shipping.shipDate || shipping.grossWeight || shipping.cubicWeight || shipping.totalPackages);
+    // "land" is the default freight type, so only a chosen sea or air counts
+    // as filled in on its own; land still prints beside other shipping lines.
+    const freightChosen = !!shipping.freightType && shipping.freightType !== "land";
+    const shipFilled = !!(shipping.deliveryLocation || shipping.shipDate || shipping.grossWeight || shipping.cubicWeight || shipping.totalPackages || freightChosen);
     const showDetails = d.type === "DN" || shipFilled;
     const shipBox = el("div");
     if (shipping.deliveryLocation) shipBox.appendChild(el("div", { style: { fontWeight: 600 } }, shipping.deliveryLocation));
+    // Only the delivery address goes here; the customer's email, registration
+    // and EXIM code belong to the customer box.
     if (cust) {
-      if (cust.regNo) shipBox.appendChild(el("div", {}, "REGISTRATION NO. " + cust.regNo));
       const sa1 = cust.sameAsBill ? cust.addr1 : cust.shipAddr1;
       const sa2 = cust.sameAsBill ? cust.addr2 : cust.shipAddr2;
       if (sa1) shipBox.appendChild(el("div", {}, sa1));
-      if (cust.email) shipBox.appendChild(el("div", {}, cust.email));
       if (sa2) shipBox.appendChild(el("div", {}, sa2));
-      if (cust.eximCode) shipBox.appendChild(el("div", {}, "EXIM CODE - " + cust.eximCode));
     }
-    const showShipTo = shipBox.children.length > 0;
+    // A quotation names a delivery address only once shipping is being
+    // discussed (as before); other documents show it whenever there is one.
+    const showShipTo = shipBox.children.length > 0 && (!isQuote || shipFilled);
     const nCols = 1 + (showShipTo ? 1 : 0) + (showDetails ? 1 : 0);
     const gridCols = nCols === 3 ? "1fr 1fr 1fr" : nCols === 2 ? "1fr 1fr" : "1fr";
     const c3wrap = el("div");
@@ -87,6 +91,9 @@ const renderPreview = (d, biz, cust) => {
       if (cust.addr2) custBox.appendChild(el("div", {}, cust.addr2));
       custBox.appendChild(el("div", {}, cust.phone));
       if (cust.vatNo) custBox.appendChild(el("div", {}, "VAT/PAN: " + cust.vatNo));
+      if (cust.email) custBox.appendChild(el("div", {}, cust.email));
+      if (cust.regNo) custBox.appendChild(el("div", {}, "REGISTRATION NO. " + cust.regNo));
+      if (cust.eximCode) custBox.appendChild(el("div", {}, "EXIM CODE - " + cust.eximCode));
     }
     c3.appendChild(custBox);
     if (showShipTo) c3.appendChild(shipBox);
@@ -311,7 +318,7 @@ const renderPreview = (d, biz, cust) => {
           const qrLabel = "Scan-to-pay QR code for "
             + [b.bankName, b.accountName, b.accountNumber ? "account " + b.accountNumber : "", qrAmt ? `amount ${d.currency || biz.currency || "NPR"} ${fmt(qrAmt)}` : ""]
               .filter(Boolean).join(", ");
-          const qrImg = qrText ? makeQRImg(qrText, qrLogo ? 104 : 96, "L", qrLabel, { logo: qrLogo }) : null;
+          const qrImg = qrText ? makeQRImg(qrText, qrLogo ? 104 : 96, qrLogo ? "Q" : "M", qrLabel, { logo: qrLogo }) : null;
           if (qrImg) {
             const qrBox = el("div", { style: { textAlign: "center", flexShrink: "0" } });
             qrBox.appendChild(qrImg);
