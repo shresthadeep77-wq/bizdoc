@@ -53,7 +53,20 @@ const analyticsTag = () => {
   // not to be tracked. sendBeacon never delays the page and needs no reply.
   return `<script>(function(){try{if(location.origin!==${JSON.stringify(origin)}||navigator.doNotTrack==="1"||window.doNotTrack==="1")return;var d=JSON.stringify({p:location.pathname,r:document.referrer});var u=${JSON.stringify(u + "/hit")};if(navigator.sendBeacon)navigator.sendBeacon(u,d);else fetch(u,{method:"POST",body:d,keepalive:true,mode:"no-cors"});}catch(e){}})();</script>`;
 };
-const { origin, base, pages } = site;
+// Support (donations): the ways to give live in site-config.json under
+// "support". Only filled-in ways are shown, and with none the Support page and
+// every link to it are left out — the site never shows an empty donate box.
+const support = siteConfig.support || {};
+const supportQR = (() => {
+  const q = String(support.qr || "").trim().replace(/^\/+/, "");
+  return /^[\w./-]+\.(png|jpe?g|webp|svg)$/i.test(q) && !q.includes("..") && fs.existsSync(path.join(ROOT, q)) ? q : "";
+})();
+const supportWallets = (support.wallets || []).filter((w) => w && String(w.provider || "").trim() && String(w.id || "").trim());
+const supportLinks = (support.links || []).filter((l) => l && String(l.label || "").trim() && /^https:\/\/[^\s"'<>]+$/.test(String(l.url || "").trim()));
+const supportReady = !!(supportQR || supportWallets.length || supportLinks.length);
+
+const { origin, base } = site;
+const pages = site.pages.filter((p) => p.slug !== "support/" || supportReady);
 const absolute = (slug) => origin + base + slug;
 
 // The blog: src/site/blog/posts.json lists the posts (newest first after
@@ -281,7 +294,7 @@ const rootFor = (page) => (page.absoluteRoot ? base : page.home ? "./" : page.de
 // nav item; the app gets its own button at the end of the nav instead.
 const navPages = () => contentPages().filter((p) => !p.home);
 
-const renderNav = (current, root) => navPages()
+const renderNav = (current, root) => navPages().filter((p) => !p.footOnly)
   .map((p) => {
     const href = root + p.slug;
     // A blog post marks "Blog" as the section it belongs to.
@@ -321,10 +334,61 @@ const withIcons3d = (html) => html.replace(/\{\{icon3d:(\w+)(?::(\d+))?\}\}/g, (
   return svg;
 });
 
+// "Made by …" in the footer, linking to the maker's site (site-config.json →
+// "credit"). Left out unless both a name and an https address are set.
+const creditHtml = () => {
+  const c = siteConfig.credit || {};
+  const name = String(c.name || "").trim(), url = String(c.url || "").trim();
+  if (!name || !/^https:\/\/[^\s"'<>]+$/.test(url)) return "";
+  return ` <span class="foot-credit">Made by <a href="${escapeAttr(url)}" rel="author">${escapeAttr(name)}</a>.</span>`;
+};
+
+const supportMethodsHtml = (root) => {
+  const esc = (s) => escapeAttr(String(s || "").trim());
+  const parts = [];
+  if (supportQR) parts.push(`<section class="give-way give-qr" aria-labelledby="give-qr-h">
+  <h2 id="give-qr-h">Scan to pay, in Nepal</h2>
+  <img src="${root}${supportQR}" alt="Payment QR code for supporting PI &amp; PO Maker" width="240" loading="lazy">
+  <p>${esc(support.qrLabel) || "Scan with any Nepali bank or wallet app, and type the amount you like."}</p>
+</section>`);
+  if (supportWallets.length) parts.push(`<section class="give-way give-wallets" aria-labelledby="give-w-h">
+  <h2 id="give-w-h">${supportWallets.map((w) => esc(w.provider)).join(" and ")}</h2>
+  <dl>
+${supportWallets.map((w) => `    <div>
+      <dt>${esc(w.provider)}</dt>
+      <dd><span class="give-id">${esc(w.id)}</span>${w.name ? ` <span class="give-name">${esc(w.name)}</span>` : ""}
+        <button type="button" class="give-copy" data-copy="${esc(w.id)}">Copy</button></dd>
+    </div>`).join("\n")}
+  </dl>
+</section>`);
+  if (supportLinks.length) parts.push(`<section class="give-way give-links" aria-labelledby="give-l-h">
+  <h2 id="give-l-h">From outside Nepal</h2>
+  <p>${supportLinks.map((l) => `<a class="btn btn-secondary" href="${esc(l.url)}" rel="noopener" target="_blank">${esc(l.label)}</a>`).join(" ")}</p>
+</section>`);
+  if (!parts.length) return "";
+  // Copy buttons: the wallet ID onto the clipboard, and say so.
+  const copyScript = supportWallets.length ? `
+<script>
+document.addEventListener("click", function (e) {
+  var b = e.target.closest && e.target.closest(".give-copy");
+  if (!b || !navigator.clipboard) return;
+  navigator.clipboard.writeText(b.getAttribute("data-copy")).then(function () {
+    var t = b.textContent; b.textContent = "Copied"; setTimeout(function () { b.textContent = t; }, 1600);
+  });
+});
+</script>` : "";
+  return `<div class="give-ways">\n${parts.join("\n")}\n</div>${copyScript}`;
+};
+
 const buildPage = (page) => {
   const root = rootFor(page);
   let body = withIcons3d((page.bodyHtml != null ? page.bodyHtml : readSite(page.body)).replace(/\{\{root\}\}/g, root));
   if (page.home) body = body.replace("{{blogLatest}}", postCards(posts.slice(0, 3), root, 3));
+  body = body
+    .replace("{{supportLine}}", supportReady
+      ? `<p class="support-line">Free, with no ads. If it saves you time, <a href="${root}support/">you can support it</a>.</p>`
+      : "")
+    .replace("{{supportMethods}}", supportMethodsHtml(root));
   // The privacy page says exactly what is loaded, so it follows the counter setting.
   const counting = !!analyticsTag();
   body = body
@@ -380,6 +444,7 @@ browser is set to "Do Not Track", nothing is sent.</p>
     nav: renderNav(page.slug, root),
     crumbs: renderCrumbs(page, root),
     footNav: renderFootNav(root),
+    credit: creditHtml(),
     content: heading + body.trimEnd(),
     analytics: analyticsTag(),
   };

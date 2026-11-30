@@ -74,9 +74,22 @@ const transferProgress = (title) => {
   };
 };
 
+// Prinsha_Suppliers_backup_2026-11-30_1432.json — named after the business so
+// backups of different businesses (or devices) are told apart at a glance.
+// The file holds every business on this device, so with more than one it says
+// how many more ("_+2"). The time keeps two backups on one day apart.
+const backupFileName = () => {
+  const biz = activeBiz() || db.businesses[0];
+  const name = safeFilePart(biz ? biz.name : "", 40) || "pipomaker";
+  const more = db.businesses.length > 1 ? `_+${db.businesses.length - 1}` : "";
+  const now = new Date();
+  const hhmm = String(now.getHours()).padStart(2, "0") + String(now.getMinutes()).padStart(2, "0");
+  return `${name}${more}_backup_${today()}_${hhmm}.json`;
+};
+
 const exportBackup = async () => {
   track("backup.exported");
-  const filename = `pipomaker_backup_${today()}.json`;
+  const filename = backupFileName();
   const blob = new Blob([JSON.stringify(db, null, 2)], { type: "application/json" });
   const savedBk = await writeToFolder(blob, filename, "backups");
   if (savedBk) {

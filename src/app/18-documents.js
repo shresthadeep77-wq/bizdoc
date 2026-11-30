@@ -110,8 +110,9 @@ const renderDocListItem = (d) => {
     : ps === "part" && d.status !== "Draft" && d.status !== "Cancelled" ? el("span", { class: "status-badge st-Part" }, "Part paid")
     : el("span", { class: `status-badge st-${d.status}` }, d.status);
   name.appendChild(badge);
+  if (!DOC_TYPES[d.type].hidePrices) name.appendChild(el("span", { class: "li-amt" }, `${d.currency} ${fmt(d.totals?.total || 0)}`));
   info.appendChild(name);
-  info.appendChild(el("div", { class: "sub li-sub" }, `${cust?.companyName || "—"} • ${d.date} • ${d.currency} ${fmt(d.totals?.total || 0)}`));
+  info.appendChild(el("div", { class: "sub li-sub" }, `${cust?.companyName || "—"} • ${d.date}`));
   item.appendChild(info);
   item.appendChild(liCol(cust?.companyName, "d-cust"));
   item.appendChild(liCol(d.date, "d-date"));

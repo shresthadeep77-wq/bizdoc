@@ -134,7 +134,7 @@ button.stat-tile:hover { box-shadow: var(--shadow-sm); }
 /* Up to two lines, then an ellipsis. One line hid the end of long product
    names, which is often the only part that tells two similar items apart. */
 .list-item .info .name:not([style*="flex"]) { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.list-item .info .sub { font-size: 12px; color: var(--muted); }
+.list-item .info .sub { font-size: 13px; color: var(--muted); }
 .list-item .actions { display: flex; gap: 6px; flex: none; }
 
 /* Row ⋯ menu */
@@ -611,7 +611,7 @@ input[type="number"], .pv-tot-tbl td, .li-row input[type="number"], .amt, .prod-
 .onboard h1 { color: var(--primary); margin-bottom: 8px; }
 .onboard p { color: var(--muted); margin-bottom: 20px; }
 
-.status-badge { display: inline-block; padding: 2px 9px; border-radius: 10px; font-size: 11px; font-weight: 600; margin-left: 6px; animation: fadeIn .3s var(--ease); }
+.status-badge { display: inline-block; padding: 2px 9px; border-radius: 10px; font-size: 12px; font-weight: 600; margin-left: 6px; animation: fadeIn .3s var(--ease); }
 .st-Draft { background: #eef0f3; color: #4b5563; }
 .st-Sent { background: var(--primary-tint); color: var(--primary); }
 .st-Confirmed { background: #d7e6f2; color: var(--primary-dark); }
@@ -665,7 +665,7 @@ input[type="number"], .pv-tot-tbl td, .li-row input[type="number"], .amt, .prod-
 .crumbs [aria-current="page"] { color: var(--text); font-weight: 600; }
 .app-foot { margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--divider); }
 .app-foot-links { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 12px; }
-.app-foot-links a { color: var(--muted); text-decoration: none; }
+.app-foot-links a { color: var(--muted); text-decoration: none; display: inline-block; padding: 6px 0; }
 .app-foot-links a:hover { color: var(--primary); text-decoration: underline; }
 
 /* Shown only when scripting is off — the app itself cannot start without it. */
@@ -1321,7 +1321,7 @@ html:not(.entering) .content .empty-icon { animation: none; }
 .bank-done-bar .btn { min-width: 96px; justify-content: center; }
 
 /* Overdue invoices */
-.status-badge.st-Overdue { background: color-mix(in srgb, var(--danger) 14%, transparent); color: var(--danger); }
+.status-badge.st-Overdue { background: #b3261e; color: #fff; }
 .status-badge.st-Paid { background: color-mix(in srgb, #16a34a 14%, transparent); color: #15803d; }
 .dash-attn-dot.overdue { background: var(--danger); }
 .dash-attn-more { font-size: 12.5px; color: var(--muted); padding: 4px 6px 0 30px; }
@@ -1362,7 +1362,7 @@ details.vat-edit:not([open]) { padding-bottom: 4px; }
 .pay-list { list-style: none; margin: 6px 0 0; padding: 0; border-top: 1px solid var(--divider); }
 .pay-list li { display: flex; align-items: center; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--divider); font-size: 13.5px; }
 .pay-when { flex: none; width: 92px; color: var(--muted); } .pay-how { flex: 1; min-width: 0; } .pay-amt { flex: none; font-weight: 600; font-variant-numeric: tabular-nums; }
-.status-badge.st-Part { background: color-mix(in srgb, #d97706 15%, transparent); color: #b45309; }
+.status-badge.st-Part { background: #fdecc8; color: #8a4b08; }
 .status-badge.st-Unpaid { background: var(--primary-tint); color: var(--primary); }
 /* Money owed / registers */
 .aging-strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; margin: 6px 0 12px; }
@@ -1642,3 +1642,63 @@ label { margin-bottom: 2px; }
 .qr-scan-status { text-align: center; font-weight: 600; margin: 0; }
 .qr-raw { white-space: pre-wrap; word-break: break-all; font-size: 12px; background: var(--surface-2); padding: 10px; border-radius: var(--radius-sm); max-height: 180px; overflow: auto; }
 @media (max-width: 420px) { .bank-add-row { grid-template-columns: 1fr; } }
+
+/* ==================== DESIGN CRITIQUE FIXES ==================== */
+/* Dashboard header: the money, then the way to record a payment. */
+.dash-stats.money { grid-template-columns: 1fr 1fr auto; align-items: stretch; }
+.dash-stats.money .dash-stat-label { text-transform: none; letter-spacing: 0; font-size: 12.5px; }
+.dash-stats.money .dash-stat-num { font-size: 24px; white-space: nowrap; }
+/* Late money: a red rule along the top of its tile, not a red block. */
+.dash-stat.late { box-shadow: inset 0 3px 0 #ff8a80; }
+.dash-receive {
+  display: flex; align-items: center; justify-content: center; gap: 8px; padding: 12px 18px;
+  border-radius: var(--radius-sm); background: #fff; color: var(--primary); font-weight: 700; font-size: 14px; white-space: nowrap;
+}
+.dash-receive:hover { background: var(--primary-tint); }
+[data-theme="dark"] .dash-receive { background: #fff; color: #1a2150; }
+@media (max-width: 640px) {
+  .dash-stats.money { grid-template-columns: 1fr 1fr; }
+  .dash-receive { grid-column: 1 / -1; }
+  .dash-stats.money .dash-stat-num { font-size: 19px; }
+}
+/* Backup reminder as one quiet line at the foot of Needs attention. */
+.dash-backup.slim { margin: 10px 0 0; padding: 8px 10px; }
+.dash-backup.slim .dash-backup-text span { font-size: 12.5px; }
+.dash-backup.slim .btn { padding: 6px 12px; font-size: 13px; }
+
+/* Who paid? */
+.pick-payer { display: flex; flex-direction: column; gap: 10px; }
+.pick-payer-list { display: flex; flex-direction: column; max-height: 60vh; overflow-y: auto; }
+.pick-payer-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 11px 8px; min-height: 44px; border-bottom: 1px solid var(--divider); text-align: left; }
+.pick-payer-row:hover { background: var(--primary-tint); }
+.pick-payer-name { font-weight: 600; }
+.pick-payer-amt { font-size: 13px; color: var(--danger); font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* Page header: the list's main action beside its title (wide screens). */
+.page-head-action { display: none; }
+@media (min-width: 1100px) {
+  .page-head.has-action { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 16px; align-items: end; }
+  .page-head.has-action > :not(.page-head-action) { grid-column: 1; }
+  .page-head-action { display: inline-flex; grid-column: 2; grid-row: 1 / span 3; align-self: end; }
+  .fab { display: none; }
+}
+
+/* Phone rows: the amount on the number line. */
+.li-amt { margin-left: auto; padding-left: 10px; font-weight: 700; color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.list-item .info .name:has(.li-amt) { display: flex; align-items: center; flex-wrap: wrap; }
+@media (min-width: 900px) { .list-table .li-amt { display: none; } }
+
+/* Builder: the total sits with the buttons it belongs to. */
+@media (min-width: 1200px) {
+  .builder-split .step-footer { justify-content: flex-end; gap: 18px; }
+  .builder-split .step-total { flex: 0 1 auto; text-align: right; }
+}
+.merchant-amt { font-weight: 600; }
+.merchant-amt.on { color: #15803d; }
+.merchant-amt.off { color: #8a4b08; }
+[data-theme="dark"] .merchant-amt.on { color: #6fdc9c; }
+[data-theme="dark"] .merchant-amt.off { color: #f5c46b; }
+.merchant-qr-links { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+.merchant-qr-details { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 14px; margin: 0 0 4px; padding: 10px 12px; font-size: 13px; background: var(--surface); border-radius: var(--radius-sm); box-shadow: var(--shadow-sm); }
+.merchant-qr-details dt { color: var(--muted); }
+.merchant-qr-details dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }

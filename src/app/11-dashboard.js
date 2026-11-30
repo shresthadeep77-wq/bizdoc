@@ -15,6 +15,38 @@ const docExpiryState = (d) => {
   return null;
 };
 
+// Receive payment from the dashboard: pick who paid (those who owe first,
+// largest first), then the usual payment form.
+const openReceiveFromDash = (owing) => {
+  const cur = activeBiz().currency || "NPR";
+  const wrap = el("div", { class: "pick-payer" });
+  const owe = owing.slice().sort((a, b) => b[1] - a[1]);
+  const others = bizCustomers().filter(c => !owe.some(([o]) => o.id === c.id))
+    .sort((a, b) => (a.companyName || "").localeCompare(b.companyName || ""));
+  const input = el("input", { type: "search", placeholder: "Search customers…", "aria-label": "Search customers" });
+  const list = el("div", { class: "pick-payer-list" });
+  const draw = () => {
+    list.innerHTML = "";
+    const q = input.value.trim().toLowerCase();
+    const hit = (c) => !q || [c.companyName, c.contactName, c.phone].join(" ").toLowerCase().includes(q);
+    const row = (c, amt) => {
+      const b = el("button", { type: "button", class: "pick-payer-row", onclick: () => { closeModal(); setTimeout(() => openReceivePayment(c, () => render()), 0); } });
+      b.appendChild(el("span", { class: "pick-payer-name" }, c.companyName || c.contactName || "Customer"));
+      b.appendChild(el("span", { class: "pick-payer-amt" }, amt > 0 ? `owes ${cur} ${fmt(amt)}` : ""));
+      list.appendChild(b);
+    };
+    owe.filter(([c]) => hit(c)).forEach(([c, v]) => row(c, v));
+    others.filter(hit).forEach(c => row(c, 0));
+    if (!list.children.length) list.appendChild(el("p", { class: "hint" }, "No customer matches."));
+  };
+  input.addEventListener("input", draw);
+  wrap.appendChild(input);
+  wrap.appendChild(list);
+  draw();
+  openModal("Who paid?", wrap, { guard: false });
+  setTimeout(() => input.focus(), 30);
+};
+
 const renderDashboard = () => {
   const wrap = el("div", { class: "dash" });
   const biz = activeBiz();
@@ -39,17 +71,34 @@ const renderDashboard = () => {
     "Business settings"));
   hero.appendChild(heroTop);
 
+  // The money first: what customers owe and how much of it is late, with the
+  // way to record a payment right beside it. Before the first document there
+  // is no money to show, so a new business still sees its counts.
   const stats = el("div", { class: "dash-stats" });
-  const stat = (label, val, tab) => {
-    const c = el("button", { class: "dash-stat", type: "button",
-      "aria-label": `${val} ${label} — open ${label.toLowerCase()}`, onclick: () => navigateTo(tab) });
+  const stat = (label, val, aria, onclick, cls) => {
+    const c = el("button", { class: "dash-stat" + (cls ? " " + cls : ""), type: "button", "aria-label": aria, onclick });
     c.appendChild(el("span", { class: "dash-stat-num" }, String(val)));
     c.appendChild(el("span", { class: "dash-stat-label" }, label));
     return c;
   };
-  stats.appendChild(stat("Customers", bizCustomers().length, "customers"));
-  stats.appendChild(stat("Products", bizProducts().length, "products"));
-  stats.appendChild(stat("Documents", docs.length, "documents"));
+  if (docs.length) {
+    const rupees = (n) => `${cur} ${fmt(n).replace(/\.00$/, "")}`;
+    const owing = bizCustomers().map(c => [c, customerOwes(c)]).filter(([, v]) => v > 0.005);
+    const owed = round2(owing.reduce((s, [, v]) => s + v, 0));
+    const late = docs.filter(d => invoiceOverdueDays(d) > 0);
+    const lateAmt = round2(late.reduce((s, d) => s + balanceDue(d), 0));
+    stats.classList.add("money");
+    stats.appendChild(stat(owing.length ? `Owed by ${owing.length} customer${owing.length === 1 ? "" : "s"}` : "Nobody owes you",
+      rupees(owed), `Customers owe you ${rupees(owed)} — show who`, () => { custFilter = "owe"; navigateTo("customers"); }));
+    stats.appendChild(stat(late.length ? `Overdue on ${late.length} invoice${late.length === 1 ? "" : "s"}` : "Nothing overdue",
+      rupees(lateAmt), `${rupees(lateAmt)} overdue — show who`, () => { custFilter = "late"; navigateTo("customers"); }, lateAmt > 0 ? "late" : ""));
+    const rp = el("button", { class: "dash-receive", type: "button", onclick: () => openReceiveFromDash(owing) }, ic("plusCircle", "Receive payment"));
+    stats.appendChild(rp);
+  } else {
+    stats.appendChild(stat("Customers", bizCustomers().length, `${bizCustomers().length} customers — open customers`, () => navigateTo("customers")));
+    stats.appendChild(stat("Products", bizProducts().length, `${bizProducts().length} products — open products`, () => navigateTo("products")));
+    stats.appendChild(stat("Documents", docs.length, "Documents — open documents", () => navigateTo("documents")));
+  }
   hero.appendChild(stats);
   wrap.appendChild(hero);
 
@@ -116,18 +165,18 @@ const renderDashboard = () => {
   // Everything lives on this device until it is backed up, so an overdue
   // backup comes before anything else here.
   const due = backupDue();
-  if (due) {
-    const box = el("div", { class: "dash-backup" });
+  const backupLine = () => {
+    const box = el("div", { class: "dash-backup slim" });
     const txt = el("div", { class: "dash-backup-text" });
     txt.appendChild(el("strong", {}, due.reason === "never" ? "Not backed up yet" : "Time to back up"));
     txt.appendChild(el("span", {}, due.reason === "never"
       ? "Your data is only on this device. Save a copy to your Google Drive."
       : due.reason === "days" ? `Last backup was ${due.days} days ago.` : `${due.newDocs} documents made since the last backup.`));
     box.appendChild(txt);
-    box.appendChild(el("button", { class: "btn btn-primary", type: "button", onclick: (e) => gdriveBackup(e.currentTarget) }, ic("cloud", "Back up to Google Drive")));
-    attention.appendChild(box);
-  }
-  if (!expiring.length && !drafts.length && !due && !overdue.length) {
+    box.appendChild(el("button", { class: "btn btn-secondary", type: "button", onclick: (e) => gdriveBackup(e.currentTarget) }, ic("cloud", "Back up")));
+    return box;
+  };
+  if (!expiring.length && !drafts.length && !overdue.length) {
     attention.appendChild(el("p", { class: "dash-empty" }, docs.length
       ? "Nothing waiting — no drafts, and no quotations or proformas about to expire."
       : "Documents that are still drafts or about to expire will appear here."));
@@ -172,6 +221,7 @@ const renderDashboard = () => {
     }
     attention.appendChild(ul);
   }
+  if (due) attention.appendChild(backupLine());
   pair.appendChild(attention);
 
   // This month, per document type. Kept per type on purpose: a quotation, the

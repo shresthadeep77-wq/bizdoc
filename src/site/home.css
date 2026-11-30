@@ -210,3 +210,12 @@
   .bill-actions { order: 2; }
   .stamp { position: relative; top: auto; right: auto; order: 1; align-self: flex-end; margin: 4px 24px 34px 0; }
 }
+
+/* Phones and tablets: the buttons come straight after the opening words, so
+   "Open the app" is on the first screen; the itemised list and the stamp
+   follow. */
+@media (max-width: 999px) {
+  .bill-actions { order: 0; margin: 0 0 26px; }
+  .particulars { order: 1; }
+  .stamp { order: 2; margin-top: 4px; margin-bottom: 10px; }
+}

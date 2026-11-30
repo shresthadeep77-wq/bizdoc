@@ -43,6 +43,15 @@ const renderApp = () => {
   if (crumbs) header.appendChild(crumbs);
   header.appendChild(el("h1", {}, route.h1));
   if (route.lede) header.appendChild(el("p", { class: "page-lede" }, route.lede));
+  const mainAction = {
+    documents: ["New document", () => openNewDocChooser()],
+    customers: ["Add customer", () => openCustomerModal(null)],
+    products: ["Add product", () => openProductModal(null)],
+  }[currentTab];
+  if (mainAction) {
+    header.classList.add("has-action");
+    header.appendChild(el("button", { type: "button", class: "btn btn-primary page-head-action", onclick: mainAction[1] }, ic("plusCircle", mainAction[0])));
+  }
   content.appendChild(header);
 
   if (currentTab === "customers") content.appendChild(renderCustomers());

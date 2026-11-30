@@ -304,7 +304,8 @@ const renderPreview = (d, biz, cust) => {
         const showQR = b.showQR !== false;
         const bankRow = el("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "10px", marginTop: idx ? "8px" : "0", paddingTop: idx ? "6px" : "0", borderTop: idx ? "1px dashed #cbd5e1" : "none" } });
         const details = el("div", { style: { flex: "1" } });
-        const line1 = [b.bankName, b.branch].filter(Boolean).join(" — ");
+        // A merchant-QR account with no bank typed in is headed by its network.
+        const line1 = [b.bankName, b.branch].filter(Boolean).join(" — ") || (b.merchantQR ? `${b.merchantNetwork || "Merchant"} QR` : "");
         if (line1) details.appendChild(el("div", { style: { fontWeight: 700 } }, line1));
         if (b.accountName) details.appendChild(el("div", {}, `A/C Name: ${b.accountName}`));
         if (b.accountNumber) details.appendChild(el("div", {}, `A/C No: ${b.accountNumber}`));
