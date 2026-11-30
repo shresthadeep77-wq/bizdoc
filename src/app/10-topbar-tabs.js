@@ -49,6 +49,10 @@ const openGlobalSearch = () => {
   setTimeout(() => inp.focus(), 30);
 };
 
+// Mac keyboards use Cmd for the search shortcut (15-keyboard-shortcuts.js
+// accepts both), so the hint says so.
+const isMacLike = () => /Mac|iPhone|iPad/i.test((navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || "");
+
 const renderTopbar = () => {
   const bar = el("header", { class: "topbar" });
   // Branding, not a heading: the <h1> belongs to the section being shown, and a
@@ -73,8 +77,8 @@ const renderTopbar = () => {
   sw.appendChild(el("option", { value: "__new__" }, "+ Add business…"));
   const right = el("div", { class: "topbar-right" });
   // One search for customers, products and documents (also Ctrl+K).
-  right.appendChild(el("button", { class: "theme-toggle", type: "button", "aria-label": "Search everything", title: "Search (Ctrl+K)",
-    onclick: () => openGlobalSearch() }, [ic("search"), el("span", { class: "side-only side-search-text" }, "Search"), el("kbd", { class: "side-only" }, "Ctrl K")]));
+  right.appendChild(el("button", { class: "theme-toggle", type: "button", "aria-label": "Search everything", title: isMacLike() ? "Search (⌘K)" : "Search (Ctrl+K)",
+    onclick: () => openGlobalSearch() }, [ic("search"), el("span", { class: "side-only side-search-text" }, "Search"), el("kbd", { class: "side-only" }, isMacLike() ? "⌘K" : "Ctrl K")]));
   const dark = resolvedTheme() === "dark";
   right.appendChild(el("button", { class: "theme-toggle", type: "button",
     "aria-label": dark ? "Switch to light mode" : "Switch to dark mode", title: dark ? "Light mode" : "Dark mode",

@@ -216,7 +216,7 @@ const buildApp = ({ inlineLibs = false } = {}) => {
   if (inlineLibs) {
     // Both globals exist before any code runs, so ensurePdfLibs() short-circuits
     // and nothing is ever fetched from lib/.
-    const libs = ["html2canvas.js", "jspdf.js"]
+    const libs = ["html2canvas.js", "jspdf.js", "jsqr.js"]
       .map((f) => `<script>\n${stripSourceMaps(read(path.join("vendor", f)))}\n</script>`)
       .join("\n");
     shell = shell.replace("<script>\n<!--include:app/*-->", `${libs}\n<script>\n<!--include:app/*-->`);
@@ -618,6 +618,8 @@ const outputs = () => {
     "llms.txt": llms(),
     "lib/html2canvas.js": stripSourceMaps(read(path.join("vendor", "html2canvas.js"))) + "\n",
     "lib/jspdf.js": stripSourceMaps(read(path.join("vendor", "jspdf.js"))) + "\n",
+    // QR reader for scanning a bank's QR in Settings (jsQR 1.4.0, Apache-2.0).
+    "lib/jsqr.js": stripSourceMaps(read(path.join("vendor", "jsqr.js"))) + "\n",
     "admin/index.html": buildAdmin(),
   };
   contentPages().filter((p) => p.slug !== "blog/").forEach((p) => { files[p.file] = buildPage(p); });
@@ -671,5 +673,6 @@ const kb = (rel) => (Buffer.byteLength(files[rel]) / 1024).toFixed(0) + " KB";
 console.log(`built ${Object.keys(files).length} files (${(total / 1024).toFixed(0)} KB total)`);
 console.log(`  ${"app/index.html".padEnd(22)}${kb("app/index.html")}   the app, loaded every visit`);
 console.log(`  ${"lib/".padEnd(22)}${((Buffer.byteLength(files["lib/jspdf.js"]) + Buffer.byteLength(files["lib/html2canvas.js"])) / 1024).toFixed(0)} KB   only when exporting`);
+console.log(`  ${"lib/jsqr.js".padEnd(22)}${kb("lib/jsqr.js")}   only when scanning a QR`);
 contentPages().forEach((p) => console.log(`  ${p.file.padEnd(22)}${kb(p.file)}`));
 console.log(`  ${"admin/index.html".padEnd(22)}${kb("admin/index.html")}   private, noindex`);

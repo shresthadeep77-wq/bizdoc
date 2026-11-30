@@ -28,6 +28,7 @@
   "18c-receipts.js",
   "18d-extras.js",
   "19-forms.js",
+  "19b-qr-scan.js",
   "20-modals.js",
   "21-document-builder.js",
   "22-preview.js",
